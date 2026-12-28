@@ -1,6 +1,23 @@
 # Where2Play
- Subscription game finding directory website
 
-I made this website to help folks who have Playstation Plus and/or Xbox Gamepass subscription to find new games and search for games they want to play. The data is sourced from the great Reddit community /r/PlaystationPlus and /r/XboxGamePass. Using the RAWG API to get image art and game description. 
+Tick the gaming subscriptions you have and see every game you can play: PlayStation Plus, Xbox Game Pass, PC Game Pass, Nintendo Switch Online, EA Play and Ubisoft+ Classics.
 
-The website is live at https://where2play.com 
+## How it works
+- `public/` is the whole website: plain HTML, CSS and JavaScript with no build step.
+- `npm run update` refreshes `public/data/games.json` from free public sources. No API keys.
+- GitHub Actions runs that every day and commits any changes.
+- If a source breaks or suddenly shrinks, its last good list (`data/last-good.json`) is kept and the job is marked as failed.
+
+## Run it locally
+Needs Node 22 or newer.
+
+    npm test
+    npx serve public
+
+## Teach search new words
+Add a line to `public/keywords.js`, for example `['hitman', 'assassin contract killer stealth']`.
+
+## Hosting
+Import the repository in Vercel, choose the "Other" preset, and set the output directory to `public`. Every push to the main branch redeploys the site.
+
+Unofficial and not affiliated with Sony, Microsoft, Nintendo, EA or Ubisoft. SEGA Genesis titles come from [Wikipedia](https://en.wikipedia.org/wiki/Nintendo_Classics) (CC BY-SA).

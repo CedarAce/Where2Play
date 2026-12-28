@@ -1,0 +1,74 @@
+// Refreshes public/data/games.json. A source that fails keeps its last good list.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { genesis, nintendo, playstation, xbox } from './sources.mjs';
+import { guard, mergeGames } from './merge.mjs';
+
+const STORE = new URL('../data/last-good.json', import.meta.url);
+const OUT = new URL('../public/data/games.json', import.meta.url);
+const read = async url => {
+  try { return JSON.parse(await readFile(url, 'utf8')); }
+  catch (err) { if (err.code === 'ENOENT') return null; throw err; }
+};
+
+// Store each game once and let the lists refer to it by id.
+const pack = sources => {
+  const games = {}, lists = {};
+  for (const [name, entries] of Object.entries(sources)) {
+    lists[name] = {};
+    for (const { platforms, ...game } of [...entries].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      games[game.id] = game;
+      lists[name][game.id] = [...platforms].sort();
+    }
+  }
+  return { lists, games };
+};
+const unpack = stored => Object.fromEntries(Object.entries(stored?.lists ?? {}).map(([name, list]) =>
+  [name, Object.entries(list).map(([id, platforms]) => ({ ...stored.games[id], platforms }))]));
+
+const lastGood = unpack(await read(STORE));
+const sources = {};
+const problems = [];
+
+const jobs = [
+  [['ps-essential'], async () => ({ 'ps-essential': await playstation('plus-monthly-games-list') })],
+  [['ps-extra'], async () => ({ 'ps-extra': await playstation('plus-games-list') })],
+  [['ubisoft'], async () => ({ ubisoft: await playstation('ubisoft-classics-list') })],
+  [['ps-premium'], async () => ({ 'ps-premium': await playstation('plus-classics-list') })],
+  [['gp-essential', 'gp-premium', 'gp-ultimate', 'gp-pc', 'ea'], xbox],
+  [['nso', 'nso-exp'], nintendo],
+  [['genesis'], async () => ({ genesis: await genesis() })],
+];
+
+const results = await Promise.allSettled(jobs.map(([, run]) => run()));
+jobs.forEach(([names], i) => {
+  for (const name of names) { // fixed order keeps the output stable
+    try {
+      if (results[i].status === 'rejected') throw results[i].reason;
+      const fresh = results[i].value[name];
+      guard(name, lastGood[name], fresh);
+      sources[name] = fresh;
+    } catch (err) {
+      problems.push(`${name}: ${err.message}`);
+      sources[name] = lastGood[name] ?? [];
+    }
+    console.log(name.padEnd(14), sources[name].length);
+  }
+});
+
+const { genesis: sega, ...rest } = sources;
+const games = mergeGames({ ...rest, 'nso-exp': [...rest['nso-exp'], ...sega] });
+
+const previous = await read(OUT);
+if (JSON.stringify(previous?.games) !== JSON.stringify(games)) {
+  await mkdir(new URL('.', OUT), { recursive: true });
+  await writeFile(OUT, JSON.stringify({ updated: new Date().toISOString().slice(0, 10), games }));
+  await writeFile(STORE, JSON.stringify(pack(sources), null, 1));
+  console.log(`Saved ${games.length} games`);
+} else {
+  console.log(`No changes (${games.length} games)`);
+}
+
+if (problems.length) {
+  console.error(`\nKept the last good list for:\n${problems.join('\n')}`);
+  process.exitCode = 1;
+}

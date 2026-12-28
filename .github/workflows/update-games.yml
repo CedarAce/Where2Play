@@ -1,0 +1,39 @@
+name: Update game lists
+
+on:
+  schedule:
+    - cron: '17 15 * * *' # daily, after most stores refresh
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: update-games
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Refresh lists
+        id: refresh
+        continue-on-error: true
+        run: npm run update
+      - name: Save changes
+        run: |
+          git add data public/data
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update game lists"
+          git push
+      - name: Report any source that failed
+        if: steps.refresh.outcome == 'failure'
+        run: |
+          echo "::error::A source failed, so its last good list was kept. See the Refresh lists step."
+          exit 1

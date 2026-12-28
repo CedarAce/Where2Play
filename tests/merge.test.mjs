@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanTitle, titleKey, mapGenres, guard, mergeGames } from '../scripts/merge.mjs';
+
+test('cleanTitle removes platform and storefront noise', () => {
+  assert.equal(cleanTitle('A Little to the Left PS4 & PS5'), 'A Little to the Left');
+  assert.equal(cleanTitle('Arcade Paradise PS4™ & PS5™'), 'Arcade Paradise');
+  assert.equal(cleanTitle('Dead Cells (PS4® & PS5®)'), 'Dead Cells');
+  assert.equal(cleanTitle('GRIS | PS4 & PS5'), 'GRIS');
+  assert.equal(cleanTitle('Green Hell PS4 + PS5 Free Upgrade'), 'Green Hell');
+  assert.equal(cleanTitle('Hogwarts Legacy PS5 Version'), 'Hogwarts Legacy');
+  assert.equal(cleanTitle('Cities: Skylines - Windows 10 Edition'), 'Cities: Skylines');
+  assert.equal(cleanTitle('Battlefield™ 6 - PC'), 'Battlefield 6');
+  assert.equal(cleanTitle('Worms [PS1 Emulation]'), 'Worms');
+  assert.equal(cleanTitle('Minecraft Legends for Windows + Launcher'), 'Minecraft Legends');
+  assert.equal(cleanTitle('RESIDENT EVIL 3 for Xbox'), 'RESIDENT EVIL 3');
+  assert.equal(cleanTitle('Farming Simulator 25 (PC)'), 'Farming Simulator 25');
+});
+
+test('titleKey joins editions but keeps remasters and sequels apart', () => {
+  assert.equal(titleKey('Assassin’s Creed® IV Black Flag™'), titleKey("Assassin's Creed IV Black Flag - Gold Edition"));
+  assert.equal(titleKey('DOOM Eternal Standard Edition'), titleKey('DOOM Eternal'));
+  assert.notEqual(titleKey('Horizon Zero Dawn Remastered'), titleKey('Horizon Zero Dawn: Complete Edition'));
+  assert.notEqual(titleKey('Dead Space 2'), titleKey('Dead Space'));
+  assert.notEqual(titleKey('DOOM (1993)'), titleKey('DOOM'));
+});
+
+test('mapGenres gives one shared vocabulary', () => {
+  assert.deepEqual(mapGenres(['Action & adventure']), ['Action', 'Adventure']);
+  assert.deepEqual(mapGenres(['ROLE_PLAYING_GAMES', 'ACTION', 'ACTION']), ['Role-playing', 'Action']);
+  assert.deepEqual(mapGenres(['Nonsense']), []);
+});
+
+test('guard rejects empty and sharply smaller lists', () => {
+  const list = n => Array.from({ length: n }, (_, i) => ({ id: String(i) }));
+  assert.throws(() => guard('x', list(100), []), /empty/);
+  assert.throws(() => guard('x', list(100), list(59)), /shrank/);
+  assert.doesNotThrow(() => guard('x', list(100), list(61)));
+  assert.doesNotThrow(() => guard('x', list(5), list(2)));
+  assert.doesNotThrow(() => guard('x', undefined, list(3)));
+});
+
+const e = (id, title, platforms, extra = {}) => ({ id, title, platforms, genres: [], ...extra });
+
+test('higher PlayStation tiers include lower ones', () => {
+  const games = mergeGames({
+    'ps-essential': [e('ps:1', 'One', ['ps'])],
+    'ps-extra': [e('ps:2', 'Two', ['ps'])],
+    ubisoft: [e('ps:3', 'Three', ['ps'])],
+    'ps-premium': [e('ps:4', 'Four', ['ps'])],
+  });
+  const subs = Object.fromEntries(games.map(g => [g.title, Object.keys(g.subs).sort()]));
+  assert.deepEqual(subs.One, ['ps-essential', 'ps-extra', 'ps-premium']);
+  assert.deepEqual(subs.Two, ['ps-extra', 'ps-premium']);
+  assert.deepEqual(subs.Three, ['ps-extra', 'ps-premium', 'ubisoft']);
+  assert.deepEqual(subs.Four, ['ps-premium']);
+});
+
+test('one game on two services is one card, with platforms kept per service', () => {
+  const games = mergeGames({
+    'ps-extra': [e('ps:1', 'Abiotic Factor', ['ps'])],
+    'gp-pc': [e('ms:1', 'Abiotic Factor™', ['pc'], { description: 'Survive.' })],
+  });
+  assert.equal(games.length, 1);
+  assert.deepEqual(games[0].subs['ps-extra'], ['ps']);
+  assert.deepEqual(games[0].subs['gp-pc'], ['pc']);
+  assert.equal(games[0].description, 'Survive.');
+});
+
+test('Nintendo originals never merge with modern namesakes or each other', () => {
+  const games = mergeGames({
+    'ps-extra': [e('ps:1', 'Tetris', ['ps'])],
+    nso: [e('n:1', 'Tetris', ['switch'], { system: 'NES' }), e('n:2', 'Tetris', ['switch'], { system: 'Game Boy' })],
+  });
+  assert.equal(games.length, 3);
+});
+
+test('Expansion Pack includes the standard Nintendo games', () => {
+  const [g] = mergeGames({ nso: [e('n:1', 'Tetris', ['switch'], { system: 'NES' })] });
+  assert.deepEqual(Object.keys(g.subs).sort(), ['nso', 'nso-exp']);
+});
+
+test('source order does not change the result', () => {
+  const a = e('ms:1', 'Halo', ['pc'], { image: 'a' }), b = e('ms:2', 'Halo', ['xbox'], { image: 'b' });
+  assert.deepEqual(mergeGames({ 'gp-ultimate': [a, b] }), mergeGames({ 'gp-ultimate': [b, a] }));
+});
