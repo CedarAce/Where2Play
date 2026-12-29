@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanTitle, titleKey, mapGenres, guard, mergeGames } from '../scripts/merge.mjs';
+import { cleanTitle, titleKey, mapGenres, guard, markAdded, mergeGames } from '../scripts/merge.mjs';
+import { parseStorePage } from '../scripts/sources.mjs';
 
 test('cleanTitle removes platform and storefront noise', () => {
   assert.equal(cleanTitle('A Little to the Left PS4 & PS5'), 'A Little to the Left');
@@ -83,4 +84,31 @@ test('Expansion Pack includes the standard Nintendo games', () => {
 test('source order does not change the result', () => {
   const a = e('ms:1', 'Halo', ['pc'], { image: 'a' }), b = e('ms:2', 'Halo', ['xbox'], { image: 'b' });
   assert.deepEqual(mergeGames({ 'gp-ultimate': [a, b] }), mergeGames({ 'gp-ultimate': [b, a] }));
+});
+
+test('mergeGames gives ids and prefers the first real screenshots and Xbox text', () => {
+  const [game] = mergeGames({
+    'ps-extra': [{ id: 'ps:1', title: 'Halo: Test', genres: [], platforms: ['ps'], shots: [], about: 'Long text' }],
+    'gp-pc': [{ id: 'ms:1', title: 'Halo Test', genres: [], platforms: ['pc'], shots: ['a'], description: 'Short' }],
+  });
+  assert.equal(game.id, 'halo-test');
+  assert.deepEqual(game.shots, ['a']);
+  assert.equal(game.description, 'Short');
+  assert.equal('about' in game, false);
+});
+
+test('markAdded dates only new games, and nothing on the first run', () => {
+  const first = [{ id: 'a' }];
+  markAdded(first, undefined, '2026-01-01');
+  assert.equal(first[0].added, undefined);
+  const next = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  markAdded(next, [{ id: 'a' }, { id: 'c', added: '2025-12-01' }], '2026-01-02');
+  assert.deepEqual(next.map(g => g.added), [undefined, '2026-01-02', '2025-12-01']);
+});
+
+test('parseStorePage reads screenshots and text', () => {
+  const page = '{"role":"SCREENSHOT","type":"IMAGE","url":"https://x/1.jpg"},{"role":"SCREENSHOT","type":"IMAGE","url":"https://x/1.jpg"},'
+    + '{"type":"LEGAL","value":"no"},{"type":"LONG","value":"Say \\"hi\\"<br/>Tom &amp; Co"}';
+  assert.deepEqual(parseStorePage(page), { shots: ['https://x/1.jpg'], about: 'Say "hi" Tom & Co' });
+  assert.deepEqual(parseStorePage('<html>'), { shots: [] });
 });

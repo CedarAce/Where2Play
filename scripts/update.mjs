@@ -1,10 +1,12 @@
 // Refreshes public/data/games.json. A source that fails keeps its last good list.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { genesis, nintendo, playstation, xbox } from './sources.mjs';
-import { guard, mergeGames } from './merge.mjs';
+import { shardOf, SHARDS } from '../public/shard.js';
+import { addStorePages, genesis, nintendo, playstation, xbox } from './sources.mjs';
+import { guard, markAdded, mergeGames } from './merge.mjs';
 
 const STORE = new URL('../data/last-good.json', import.meta.url);
 const OUT = new URL('../public/data/games.json', import.meta.url);
+const SHOTS = new URL('../public/data/shots/', import.meta.url);
 const read = async url => {
   try { return JSON.parse(await readFile(url, 'utf8')); }
   catch (err) { if (err.code === 'ENOENT') return null; throw err; }
@@ -55,13 +57,27 @@ jobs.forEach(([names], i) => {
   }
 });
 
+const known = new Map(Object.values(lastGood).flat().map(g => [g.id, g]));
+await addStorePages(['ps-essential', 'ps-extra', 'ubisoft', 'ps-premium'].flatMap(name => sources[name]), known);
+
 const { genesis: sega, ...rest } = sources;
 const games = mergeGames({ ...rest, 'nso-exp': [...rest['nso-exp'], ...sega] });
 
 const previous = await read(OUT);
+const today = new Date().toISOString().slice(0, 10);
+markAdded(games, previous?.games, today);
+
+// Screenshots go in small separate files that the page loads when a game is opened.
+const shards = Array.from({ length: SHARDS }, () => ({}));
+for (const g of games) {
+  if (g.shots?.length) shards[shardOf(g.id)][g.id] = g.shots;
+  g.shots = g.shots?.length || undefined;
+}
+await mkdir(SHOTS, { recursive: true });
+await Promise.all(shards.map((shard, i) => writeFile(new URL(`${i}.json`, SHOTS), JSON.stringify(shard))));
+
 if (JSON.stringify(previous?.games) !== JSON.stringify(games)) {
-  await mkdir(new URL('.', OUT), { recursive: true });
-  await writeFile(OUT, JSON.stringify({ updated: new Date().toISOString().slice(0, 10), games }));
+  await writeFile(OUT, JSON.stringify({ updated: today, games }));
   await writeFile(STORE, JSON.stringify(pack(sources), null, 1));
   console.log(`Saved ${games.length} games`);
 } else {

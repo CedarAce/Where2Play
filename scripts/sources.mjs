@@ -22,6 +22,9 @@ function validDate(value) {
   return year >= 1975 && year <= new Date().getUTCFullYear() + 1 ? value.slice(0, 10) : undefined;
 }
 
+const MAX_SHOTS = 8;
+const shorten = text => (text.length > 400 ? `${text.slice(0, 400).replace(/\s\S*$/, '')}…` : text);
+
 // ---------- PlayStation ----------
 export async function playstation(list) {
   const groups = await get(`https://www.playstation.com/bin/imagic/gameslist?locale=en-us&categoryList=${list}`);
@@ -34,6 +37,43 @@ export async function playstation(list) {
     link: g.conceptUrl,
     platforms: ['ps'],
   }));
+}
+
+/** Reads the screenshots and description out of a PlayStation Store page. */
+export function parseStorePage(html) {
+  const shots = [...new Set([...html.matchAll(/"role":"SCREENSHOT","type":"IMAGE","url":"([^"]+)"/g)].map(m => m[1]))];
+  const raw = html.match(/"type":"LONG",(?:"subType":"\w+",)?"value":("(?:[^"\\]|\\.)*")/)?.[1];
+  const about = raw && decode(JSON.parse(raw).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+  return { shots: shots.slice(0, MAX_SHOTS), ...(about && { about: shorten(about) }) };
+}
+
+/**
+ * Adds screenshots and descriptions to PlayStation games. `known` holds games from
+ * the last run, so each store page is only fetched once.
+ */
+export async function addStorePages(games, known) {
+  const sharing = {};
+  for (const g of games) (sharing[g.link] ??= new Set()).add(g.id);
+  const pages = new Map();
+  for (const g of games) {
+    const old = known.get(g.id);
+    if (old?.shots) Object.assign(g, { shots: old.shots, ...(old.about && { about: old.about }) });
+    // Two games on one page are editions of the same game. Three or more are a
+    // collection, where the screenshots could belong to any of them.
+    else if (g.link && sharing[g.link].size < 3) pages.set(g.link, [...(pages.get(g.link) ?? []), g]);
+  }
+  const queue = [...pages];
+  let failed = 0;
+  const worker = async () => {
+    for (let job; (job = queue.shift());) {
+      try {
+        const extra = parseStorePage(await get(job[0], 'text'));
+        for (const g of job[1]) Object.assign(g, extra);
+      } catch { failed++; } // tried again on the next run
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  console.log(`Store pages: ${pages.size - failed} read, ${failed} failed`);
 }
 
 // ---------- Xbox and PC ----------
@@ -62,12 +102,15 @@ async function xboxDetails(ids) {
           .map(kind => l.Images.find(i => i.ImagePurpose === kind)).find(Boolean);
         const slug = l.ProductTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'game';
         const text = (l.ShortDescription || l.ProductDescription || '').replace(/\s+/g, ' ').trim();
+        const shots = new Map(l.Images.filter(i => i.ImagePurpose === 'Screenshot' && i.Width > i.Height)
+          .map(i => [i.UnscaledImageSHA256Hash || i.Uri, `https:${i.Uri.replace(/^https?:/, '')}`]));
         details.set(p.ProductId, {
           id: `ms:${p.ProductId}`,
           title: l.ProductTitle,
           image: art && `https:${art.Uri.replace(/^https?:/, '')}?w=440&h=440`,
           genres: mapGenres([p.Properties.Category, ...(p.Properties.Categories ?? [])].filter(Boolean)),
-          description: text.length > 400 ? `${text.slice(0, 400).replace(/\s\S*$/, '')}…` : text,
+          description: shorten(text),
+          shots: [...shots.values()].slice(0, MAX_SHOTS),
           released: validDate(p.MarketProperties[0]?.OriginalReleaseDate),
           link: `https://www.xbox.com/en-US/games/store/${slug}/${p.ProductId}`,
           publisher: l.PublisherName ?? '',

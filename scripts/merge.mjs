@@ -78,10 +78,12 @@ export function mergeGames(sources) {
       const key = entry.system ? `${entry.system}:${titleKey(entry.title)}` : titleKey(entry.title);
       const title = cleanTitle(entry.title);
       let card = cards.get(key);
-      if (!card) cards.set(key, card = { title, genres: [], subs: {}, links: {} });
+      if (!card) cards.set(key, card = { id: key.replace(/[^\p{L}\p{N}]+/gu, '-'), title, genres: [], subs: {}, links: {} });
       if (title.length < card.title.length) card.title = title;
       card.image ??= entry.image;
       card.description ||= entry.description;
+      card.about ||= entry.about;
+      if (!card.shots?.length) card.shots = entry.shots;
       card.system ??= entry.system;
       if (entry.released && (!card.released || entry.released < card.released)) card.released = entry.released;
       card.genres = [...new Set([...card.genres, ...entry.genres])];
@@ -91,5 +93,19 @@ export function mergeGames(sources) {
       if (entry.link) card.links[entry.id.split(':')[0]] ??= entry.link;
     }
   }
+  for (const card of cards.values()) {
+    card.description ||= card.about; // Xbox descriptions are written to be short, so they go first
+    delete card.about;
+  }
   return [...cards.values()].sort((a, b) => a.title.localeCompare(b.title, 'en') || (a.system ?? '').localeCompare(b.system ?? ''));
+}
+
+/** Dates games that were not in the previous list. The first run has nothing to compare with. */
+export function markAdded(games, previous, today) {
+  const before = new Map((previous ?? []).filter(g => g.id).map(g => [g.id, g]));
+  if (!before.size) return;
+  for (const g of games) {
+    const added = before.has(g.id) ? before.get(g.id).added : today;
+    if (added) g.added = added;
+  }
 }

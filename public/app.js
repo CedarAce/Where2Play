@@ -1,15 +1,19 @@
 import { searchGames } from './search.js';
+import { shardOf } from './shard.js';
 
-const BRANDS = [
-  ['PlayStation Plus', 'ps', [['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']]],
-  ['Xbox Game Pass', 'xbox', [['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate'], ['gp-pc', 'PC Game Pass']]],
-  ['Nintendo Switch Online', 'switch', [['nso', 'Standard'], ['nso-exp', 'Expansion Pack']]],
-  ['EA Play', 'ea', [['ea', 'EA Play']]],
-  ['Ubisoft+', 'ubisoft', [['ubisoft', 'Classics']]],
+// Tiers in one group replace each other, because nobody has two levels of the same service.
+const SERVICES = [
+  { icon: 'ps', name: 'PlayStation', groups: [[['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']]] },
+  { icon: 'xbox', name: 'Xbox', groups: [[['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate']], [['gp-pc', 'PC Game Pass']]] },
+  { icon: 'switch', name: 'Nintendo', groups: [[['nso', 'Switch Online'], ['nso-exp', 'Expansion Pack']]] },
+  { icon: 'ea', name: 'EA Play', groups: [[['ea', 'EA Play']]] },
+  { icon: 'ubisoft', name: 'Ubisoft+', groups: [[['ubisoft', 'Classics']]] },
 ];
 const FULL_NAME = {
-  ...Object.fromEntries(BRANDS.flatMap(([brand, , subs]) => subs.map(([id, name]) => [id, `${brand} ${name}`]))),
-  'gp-pc': 'PC Game Pass', nso: 'Nintendo Switch Online', 'nso-exp': 'Switch Online + Expansion Pack', ea: 'EA Play',
+  'ps-essential': 'PlayStation Plus Essential', 'ps-extra': 'PlayStation Plus Extra', 'ps-premium': 'PlayStation Plus Premium',
+  'gp-essential': 'Xbox Game Pass Essential', 'gp-premium': 'Xbox Game Pass Premium', 'gp-ultimate': 'Xbox Game Pass Ultimate',
+  'gp-pc': 'PC Game Pass', nso: 'Nintendo Switch Online', 'nso-exp': 'Switch Online + Expansion Pack',
+  ea: 'EA Play', ubisoft: 'Ubisoft+ Classics',
 };
 // Well-known games go on the wall first. Any that leave a service are replaced by the newest games.
 const FAMOUS = [
@@ -22,8 +26,11 @@ const WALL = 13;
 const PLATFORM = { ps: 'PlayStation', xbox: 'Xbox', pc: 'PC', switch: 'Nintendo Switch' };
 const STORE = { ps: 'View on PlayStation Store', ms: 'View on Xbox store', nin: 'View on Nintendo' };
 const PAGE = 60;
-const SAVED = 'where2play.subscriptions';
+const SUBSCRIPTIONS = 'where2play.subscriptions';
+const FAVORITES = 'where2play.favorites';
+const NEW_FOR = 14 * 864e5; // how long a game counts as new, in ms
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = id => document.getElementById(id);
 const el = (tag, className, ...children) => {
   const node = document.createElement(tag);
@@ -32,18 +39,22 @@ const el = (tag, className, ...children) => {
   return node;
 };
 
+const load = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+};
+const save = (key, value) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing */ }
+};
+
 let games = [];
 let results = [];
 let shown = 0;
-const ticked = new Set(loadTicks());
-
-function loadTicks() {
-  try { return JSON.parse(localStorage.getItem(SAVED)).filter(id => id in FULL_NAME); }
-  catch { return []; }
-}
-function saveTicks() {
-  try { localStorage.setItem(SAVED, JSON.stringify([...ticked])); } catch { /* private browsing */ }
-}
+let sort = 'new';
+let onlyFavorites = false;
+const genres = new Set();
+const ticked = new Set([].concat(load(SUBSCRIPTIONS, [])).filter(id => id in FULL_NAME));
+// Titles are kept too, so a favorite can still be named after it leaves every service.
+const favorites = new Map(Object.entries(load(FAVORITES, {})));
 
 function icon(name, label) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -81,17 +92,53 @@ function cover(game) {
 
 /** Platforms this visitor can use: only those their ticked subscriptions cover. */
 function playableOn(game) {
-  const subs = Object.keys(game.subs).filter(id => !ticked.size || ticked.has(id));
+  const all = Object.keys(game.subs);
+  const mine = all.filter(id => ticked.has(id));
+  const subs = mine.length ? mine : all;
   return [...new Set(subs.flatMap(id => game.subs[id]))];
 }
+
+const button = (className, label, ...children) => {
+  const node = el('button', className, ...children);
+  node.type = 'button';
+  if (label) node.setAttribute('aria-label', label);
+  return node;
+};
+
+function paintStar(node, game) {
+  const on = favorites.has(game.id);
+  node.setAttribute('aria-pressed', on);
+  node.title = on ? 'Remove from favorites' : 'Add to favorites';
+  const text = node.querySelector('span');
+  if (text) text.textContent = on ? 'Favorited' : 'Favorite';
+}
+
+function toggleFavorite(game) {
+  if (!favorites.delete(game.id)) favorites.set(game.id, game.title);
+  save(FAVORITES, Object.fromEntries(favorites));
+  for (const node of document.querySelectorAll(`[data-star="${CSS.escape(game.id)}"]`)) paintStar(node, game);
+  paintFavorites();
+  if (onlyFavorites) update();
+}
+
+function starButton(game, className, ...children) {
+  const node = button(className, children.length ? '' : `Favorite ${game.title}`, icon('star'), ...children);
+  node.dataset.star = game.id;
+  node.addEventListener('click', () => toggleFavorite(game));
+  paintStar(node, game);
+  return node;
+}
+
+const isNew = game => game.added && Date.now() - Date.parse(game.added) < NEW_FOR;
 
 function card(game) {
   const icons = platformIcons(playableOn(game));
   if (game.system) icons.append(game.system);
-  const button = el('button', 'game', cover(game), el('span', 'title', game.title), icons);
-  button.type = 'button';
-  button.addEventListener('click', () => openDetails(game));
-  return el('li', '', button);
+  const open = button('game', '', cover(game), el('span', 'title', game.title), icons);
+  open.addEventListener('click', () => openDetails(game));
+  const item = el('li', '', open, starButton(game, 'star'));
+  if (isNew(game)) item.append(el('span', 'new', 'New'));
+  return item;
 }
 
 function showMore() {
@@ -110,7 +157,7 @@ const isMine = game => !ticked.size || Object.keys(game.subs).some(id => ticked.
 function updateWall() {
   const pool = games.filter(g => g.image && isMine(g));
   const picks = new Set(FAMOUS.map(name => pool.find(g => g.title.replaceAll('’', "'").startsWith(name))).filter(Boolean));
-  for (const g of pool.toSorted(SORTS.new)) {
+  for (const g of pool.toSorted(SORTS.new[1])) {
     if (picks.size >= WALL) break;
     picks.add(g);
   }
@@ -126,7 +173,7 @@ function updateWall() {
       return img;
     }));
     ring.getAnimations().forEach(a => a.cancel());
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!calm.matches) {
       ring.animate([{ rotate: 'y 32deg' }, { rotate: 'y 0deg' }],
         { duration: 1100, easing: 'cubic-bezier(.16, 1, .3, 1)' });
       // Fade the parent: opacity on the ring itself would flatten its 3D.
@@ -136,90 +183,281 @@ function updateWall() {
 }
 
 const SORTS = {
-  az: () => 0, // the data file is already in this order
-  new: (a, b) => (b.released ?? '').localeCompare(a.released ?? ''),
+  new: ['Newest first', (a, b) => (b.released ?? '').localeCompare(a.released ?? '')],
+  added: ['Just added', (a, b) => (b.added ?? '').localeCompare(a.added ?? '') || SORTS.new[1](a, b)],
+  az: ['A to Z', () => 0], // the data file is already in this order
 };
 
 function update() {
   const query = $('search').value;
-  const genre = $('genre').value;
-  const mine = games.filter(g =>
-    isMine(g) && (!genre || g.genres.includes(genre)));
   const searching = Boolean(query.trim());
-  results = searching ? searchGames(mine, query) : mine.toSorted(SORTS[$('sort').value]);
+  const pool = games.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g))
+    && (!genres.size || g.genres.some(name => genres.has(name))));
+  results = searching ? searchGames(pool, query) : pool.toSorted(SORTS[sort][1]);
 
-  $('sort').disabled = searching; // search shows best matches first
-  $('clear').hidden = !ticked.size;
+  $('sort').lastElementChild.textContent = searching ? 'Best match' : SORTS[sort][0];
+  $('sort').title = 'Change the order';
+  $('sort').disabled = searching;
+  $('surprise').disabled = !results.length;
+  $('clear').hidden = !(ticked.size || genres.size || onlyFavorites || searching);
   const n = results.length;
-  $('count').textContent = `${n.toLocaleString('en-US')} ${n === 1 ? 'game' : 'games'}${ticked.size ? ' you can play' : ''}`;
-  $('empty').hidden = n > 0;
-  if (!n) {
-    const elsewhere = searching && ticked.size ? searchGames(games, query).length : 0;
-    $('empty').textContent = elsewhere
-      ? `Nothing in your subscriptions matches. ${elsewhere} ${elsewhere === 1 ? 'game does' : 'games do'} on other services: clear your ticks to see ${elsewhere === 1 ? 'it' : 'them'}.`
-      : searching ? 'No games match. Try fewer words, or a different name.' : 'No games in this genre. Try another one.';
+  const noun = onlyFavorites ? 'favorite' : 'game';
+  $('count').textContent = `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}${ticked.size && !onlyFavorites ? ' you can play' : ''}`;
+
+  const gone = onlyFavorites ? [...favorites].filter(([id]) => !games.some(g => g.id === id)) : [];
+  $('note').hidden = !gone.length;
+  if (gone.length) {
+    const forget = button('', '', 'Remove');
+    forget.addEventListener('click', () => {
+      for (const [id] of gone) favorites.delete(id);
+      save(FAVORITES, Object.fromEntries(favorites));
+      update();
+    });
+    $('note').replaceChildren(`No longer in any subscription: ${gone.map(([, title]) => title).join(', ')}. `, forget);
   }
+
+  $('empty').hidden = n > 0;
+  if (!n) $('empty').textContent = emptyText(query, searching);
   shown = 0;
   $('grid').replaceChildren();
   showMore();
 }
 
-function openDetails(game) {
+function emptyText(query, searching) {
+  if (onlyFavorites && !favorites.size) return 'Tap the star on any game to keep it here. Favorites are saved in this browser, no account needed.';
+  if (onlyFavorites) return 'None of your favorites match these filters.';
+  const elsewhere = searching && ticked.size ? searchGames(games, query).length : 0;
+  if (elsewhere) return `Nothing in your subscriptions matches, but ${elsewhere} ${elsewhere === 1 ? 'game does' : 'games do'} on other services.`;
+  return searching ? 'No games match. Try fewer words, or a different name.' : 'No games match these filters. Try removing a genre.';
+}
+
+/** After a filter change, bring the start of the list back under the search bar. */
+function toResults(always) {
+  const top = document.querySelector('.bar').offsetTop - $('dock').offsetHeight;
+  if (always || scrollY > top) scrollTo({ top });
+}
+
+// ---------- Game details ----------
+const shotFiles = new Map();
+function shotsOf(game) {
+  const file = shardOf(game.id);
+  if (!shotFiles.has(file)) {
+    shotFiles.set(file, fetch(`data/shots/${file}.json`).then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }).catch(err => { shotFiles.delete(file); throw err; }));
+  }
+  return shotFiles.get(file).then(all => all[game.id] ?? []);
+}
+
+function gallery(game) {
+  const slides = el('div', 'slides');
+  slides.tabIndex = 0;
+  slides.setAttribute('role', 'group');
+  slides.setAttribute('aria-label', 'Screenshots');
+  const back = button('round arrow back', 'Previous screenshot', icon('down'));
+  const next = button('round arrow next', 'Next screenshot', icon('down'));
+  const place = el('span', 'place', `1 of ${game.shots}`);
+  const box = el('div', 'gallery', slides, back, next, place);
+
+  const current = () => Math.round(slides.scrollLeft / (slides.clientWidth || 1));
+  const paint = () => {
+    const total = slides.children.length || game.shots;
+    place.textContent = `${current() + 1} of ${total}`;
+    back.disabled = current() === 0;
+    next.disabled = current() >= total - 1;
+    // Fetch the neighbours too, so the next picture is ready.
+    for (const img of [...slides.children].slice(0, current() + 2)) img.src ||= img.dataset.src;
+  };
+  const go = step => slides.scrollTo({ left: (current() + step) * slides.clientWidth, behavior: calm.matches ? 'auto' : 'smooth' });
+  back.addEventListener('click', () => go(-1));
+  next.addEventListener('click', () => go(1));
+  slides.addEventListener('scroll', paint);
+  back.disabled = true;
+
+  shotsOf(game).then(urls => {
+    slides.append(...urls.map((url, i) => {
+      const img = new Image();
+      img.alt = `${game.title} screenshot ${i + 1}`;
+      img.dataset.src = `${url}?w=1280${url.includes('s-microsoft.com') ? '&q=85' : ''}`;
+      img.onerror = () => { img.remove(); slides.children.length ? paint() : box.remove(); };
+      return img;
+    }));
+    paint();
+  }).catch(() => box.remove());
+  return box;
+}
+
+const link = (className, text, url) => {
+  const node = el('a', className, text);
+  node.href = url;
+  node.target = '_blank';
+  node.rel = 'noopener';
+  return node;
+};
+
+function shareButton(game) {
+  const node = button('chip', '', 'Share');
+  node.addEventListener('click', async () => {
+    const url = `${location.origin}${location.pathname}#${encodeURIComponent(game.id)}`;
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: game.title, url });
+      await navigator.clipboard.writeText(url);
+      node.textContent = 'Link copied';
+    } catch (err) {
+      if (err.name !== 'AbortError') prompt('Copy this link', url);
+    }
+  });
+  return node;
+}
+
+function showDetails(game) {
   const dialog = $('details');
-  const close = el('button', 'close', '×');
-  close.type = 'button';
-  close.setAttribute('aria-label', 'Close');
+  const close = button('round close', 'Close', '×');
   close.addEventListener('click', () => dialog.close());
 
   const heading = el('h2', '', game.title);
   heading.id = 'details-title';
   const facts = [game.system, game.released?.slice(0, 4), game.genres.join(', ')].filter(Boolean).join(', ');
-  const included = el('ul', 'included', ...Object.keys(FULL_NAME).filter(id => game.subs[id])
-    .map(id => el('li', '', FULL_NAME[id], platformIcons(game.subs[id]))));
-  const stores = el('p', 'stores', ...Object.entries(game.links).map(([store, url]) => {
-    const link = el('a', '', STORE[store]);
-    link.href = url;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    return link;
-  }));
-
-  const text = el('div', '', heading, el('p', 'facts', facts));
-  if (game.description) text.append(el('p', 'about', game.description));
-  text.append(el('h3', '', 'Included with'), included, stores);
-  dialog.replaceChildren(el('div', 'sheet', cover(game), text), close);
-  dialog.showModal();
+  const trailer = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${game.title} ${game.system ? `${game.system} gameplay` : 'game trailer'}`)}`;
+  const sheet = el('div', 'sheet', cover(game), heading, el('p', 'facts', facts),
+    el('div', 'actions', starButton(game, 'chip fav', el('span')), link('chip', game.system ? 'Watch gameplay' : 'Watch trailer', trailer), shareButton(game)));
+  if (game.description) sheet.append(el('p', 'about', game.description));
+  sheet.append(
+    el('h3', '', 'Included with'),
+    el('ul', 'included', ...Object.keys(FULL_NAME).filter(id => game.subs[id])
+      .map(id => el('li', '', FULL_NAME[id], platformIcons(game.subs[id])))),
+    el('div', 'actions', ...Object.entries(game.links).map(([store, url]) => link('chip store', STORE[store], url))));
+  dialog.replaceChildren(close, ...(game.shots ? [gallery(game)] : []), sheet);
+  if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
 
-function buildPicker() {
-  $('brands').append(...BRANDS.map(([brand, logo, subs]) => {
-    const options = el('div', 'options', ...subs.map(([id, name]) => {
-      const input = el('input');
-      input.type = 'checkbox';
-      input.value = id;
-      input.checked = ticked.has(id);
-      return el('label', 'option', input, el('span', '', name));
-    }));
-    const row = el('div', `brand ${logo}`, el('span', 'brand-name', icon(logo), brand), options);
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', brand);
-    return row;
-  }));
+// The open game is kept in the address, so it can be shared and Back closes it.
+function openDetails(game) {
+  history.pushState({ game: true }, '', `#${encodeURIComponent(game.id)}`);
+  showDetails(game);
+}
+function followAddress() {
+  let id = '';
+  try { id = decodeURIComponent(location.hash.slice(1)); } catch { /* not one of our links */ }
+  const game = id && games.find(g => g.id === id);
+  if (game) showDetails(game);
+  else if ($('details').open) $('details').close();
 }
 
-buildPicker();
-$('picker').addEventListener('submit', e => e.preventDefault());
-$('picker').addEventListener('change', ({ target }) => {
-  target.checked ? ticked.add(target.value) : ticked.delete(target.value);
-  saveTicks();
+// ---------- Controls ----------
+let openService = null;
+
+function toggleTier(id, group) {
+  const on = !ticked.has(id);
+  for (const [other] of group) ticked.delete(other);
+  if (on) ticked.add(id);
+  save(SUBSCRIPTIONS, [...ticked]);
+  paintServices();
   update();
   updateWall();
+}
+
+function paintServices() {
+  SERVICES.forEach((service, i) => {
+    const node = $('services').children[i];
+    const mine = service.groups.flat().filter(([id]) => ticked.has(id)).map(([, name]) => name.replace(' Game Pass', ''));
+    node.classList.toggle('on', mine.length > 0);
+    if (service.single) node.setAttribute('aria-pressed', mine.length > 0);
+    else {
+      node.setAttribute('aria-expanded', openService === service);
+      node.querySelector('small').textContent = mine.join(' + ');
+    }
+  });
+  for (const chip of $('tiers').querySelectorAll('.chip')) chip.setAttribute('aria-pressed', ticked.has(chip.dataset.id));
+}
+
+function openTiers(service) {
+  openService = openService === service ? null : service;
+  if (openService) {
+    $('tiers').firstElementChild.replaceChildren(...service.groups.flatMap(group => group.map(([id, name]) => {
+      const total = games.filter(g => g.subs[id]).length;
+      const chip = button(`chip ${service.icon}`, '', name, el('small', '', total ? `${total}` : ''));
+      chip.dataset.id = id;
+      chip.addEventListener('click', () => toggleTier(id, group));
+      return chip;
+    })));
+  }
+  $('tiers').classList.toggle('open', Boolean(openService));
+  paintServices();
+}
+
+function buildServices() {
+  $('services').append(...SERVICES.map(service => {
+    const all = service.groups.flat();
+    service.single = all.length === 1;
+    const node = button(`service ${service.icon}`, '', icon(service.icon), service.name, el('small', '', service.single && service.name !== all[0][1] ? all[0][1] : ''));
+    if (!service.single) node.setAttribute('aria-controls', 'tiers');
+    node.addEventListener('click', () => (service.single ? toggleTier(all[0][0], all) : openTiers(service)));
+    return node;
+  }));
+  paintServices();
+}
+
+function paintGenres() {
+  const names = [...genres];
+  $('genre-toggle').firstElementChild.textContent = names.length > 1 ? `${names.length} genres` : names[0] ?? 'Genre';
+  $('genre-toggle').classList.toggle('active', names.length > 0);
+  for (const chip of $('genres').querySelectorAll('.chip')) chip.setAttribute('aria-pressed', genres.has(chip.textContent));
+}
+
+function buildGenres() {
+  const names = [...new Set(games.flatMap(g => g.genres))].sort();
+  $('genres').firstElementChild.append(...names.map(name => {
+    const chip = button('chip', '', name);
+    chip.addEventListener('click', () => {
+      if (!genres.delete(name)) genres.add(name);
+      paintGenres();
+      update();
+      toResults();
+    });
+    return chip;
+  }));
+  paintGenres();
+}
+
+function paintFavorites() {
+  $('favorites').setAttribute('aria-pressed', onlyFavorites);
+  const n = games.filter(g => favorites.has(g.id)).length;
+  $('favorite-count').textContent = n || '';
+  $('favorite-count').hidden = !n;
+  $('favorites').setAttribute('aria-label', n ? `Favorites, ${n}` : 'Favorites');
+}
+
+buildServices();
+paintFavorites();
+
+$('genre-toggle').addEventListener('click', () => {
+  $('genre-toggle').setAttribute('aria-expanded', $('genres').classList.toggle('open'));
 });
+$('sort').addEventListener('click', () => {
+  const choices = Object.keys(SORTS).filter(key => key !== 'added' || games.some(g => g.added));
+  sort = choices[(choices.indexOf(sort) + 1) % choices.length];
+  update();
+  toResults();
+});
+$('favorites').addEventListener('click', () => {
+  onlyFavorites = !onlyFavorites;
+  paintFavorites();
+  update();
+  toResults();
+});
+$('surprise').addEventListener('click', () => openDetails(results[Math.floor(Math.random() * results.length)]));
 $('clear').addEventListener('click', () => {
   ticked.clear();
-  saveTicks();
-  for (const input of $('picker').querySelectorAll('input')) input.checked = false;
+  genres.clear();
+  onlyFavorites = false;
+  $('search').value = '';
+  save(SUBSCRIPTIONS, []);
+  paintServices();
+  paintGenres();
+  paintFavorites();
   update();
   updateWall();
 });
@@ -228,25 +466,29 @@ $('search').addEventListener('input', () => {
   clearTimeout(typing);
   typing = setTimeout(() => {
     update();
-    const top = document.querySelector('.bar').offsetTop - document.querySelector('.top').offsetHeight - 16;
-    if ($('search').value.trim()) scrollTo({ top });
+    toResults(Boolean($('search').value.trim()));
   }, 150);
 });
-$('genre').addEventListener('change', update);
-$('sort').addEventListener('change', update);
 $('details').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('details').addEventListener('close', () => {
+  if (!location.hash) return;
+  if (history.state?.game) history.back(); // opened from the list
+  else history.replaceState(null, '', location.pathname); // opened from a shared link
+});
+addEventListener('popstate', followAddress);
 
 try {
   const res = await fetch('data/games.json');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   games = data.games;
-  const genres = [...new Set(games.flatMap(g => g.genres))].sort();
-  $('genre').append(...genres.map(g => new Option(g, g)));
   const date = new Date(`${data.updated}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'long' });
   $('updated').textContent = `Checked daily. Lists last changed ${date}.`;
+  buildGenres();
+  paintFavorites();
   update();
   updateWall();
+  followAddress();
   new IntersectionObserver(([entry]) => entry.isIntersecting && showMore(), { rootMargin: '600px' }).observe($('more'));
 } catch (err) {
   console.error(err);
