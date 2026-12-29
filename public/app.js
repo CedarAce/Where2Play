@@ -1,5 +1,6 @@
 import { searchGames, foundElsewhere } from './search.js';
 import { shardOf } from './shard.js';
+import { track } from './track.js';
 
 // Tiers in one group replace each other, because nobody has two levels of the same service.
 const SERVICES = [
@@ -51,6 +52,7 @@ let results = [];
 let shown = 0;
 let sort = 'new';
 let onlyFavorites = false;
+let found = 'search'; // how the last search went: search, elsewhere or nothing
 let similarFor = ''; // the search for which the visitor asked to see similar games
 const genres = new Set();
 let size = 'all';
@@ -121,7 +123,10 @@ function paintStar(node, game) {
 }
 
 function toggleFavorite(game) {
-  if (!favorites.delete(game.id)) favorites.set(game.id, game.title);
+  if (!favorites.delete(game.id)) {
+    favorites.set(game.id, game.title);
+    track('action', 'favorite');
+  }
   save(FAVORITES, Object.fromEntries(favorites));
   for (const node of document.querySelectorAll(`[data-star="${CSS.escape(game.id)}"]`)) paintStar(node, game);
   paintFavorites();
@@ -217,6 +222,7 @@ function update() {
   $('surprise').disabled = !results.length;
   $('clear').hidden = !(ticked.size || genres.size || size !== 'all' || onlyFavorites || searching);
   const n = results.length;
+  found = elsewhere.length ? 'elsewhere' : n ? 'search' : 'nothing';
   const noun = onlyFavorites ? 'favorite' : 'game';
   $('count').textContent = `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}${ticked.size && !onlyFavorites ? ' you can play' : ''}`;
   if (elsewhere.length) $('count').textContent = 'Not in your subscriptions';
@@ -237,7 +243,7 @@ function update() {
     $('note').replaceChildren(n === 1 ? `${results[0].title} is on ${whereToPlay(results[0])}. ` : `Found ${n} on other services. `);
     if (similar) {
       const show = button('', '', `Show ${similar} similar ${similar === 1 ? 'game' : 'games'} you can play`);
-      show.addEventListener('click', () => { similarFor = query; update(); });
+      show.addEventListener('click', () => { similarFor = query; track('action', 'similar'); update(); });
       $('note').append(show);
     }
   }
@@ -317,17 +323,19 @@ function gallery(game) {
   return box;
 }
 
-const link = (className, text, url) => {
+const link = (className, text, url, event) => {
   const node = el('a', className, text);
   node.href = url;
   node.target = '_blank';
   node.rel = 'noopener';
+  node.addEventListener('click', () => track(...event));
   return node;
 };
 
 function shareButton(game) {
   const node = button('chip', '', 'Share');
   node.addEventListener('click', async () => {
+    track('action', 'share');
     const url = `${location.origin}${location.pathname}#${encodeURIComponent(game.id)}`;
     try {
       if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: game.title, url });
@@ -341,6 +349,7 @@ function shareButton(game) {
 }
 
 function showDetails(game) {
+  track('game', game.id);
   const dialog = $('details');
   const close = button('round close', 'Close', '×');
   close.addEventListener('click', () => dialog.close());
@@ -350,13 +359,13 @@ function showDetails(game) {
   const facts = [game.system, game.released?.slice(0, 4), game.genres.join(', ')].filter(Boolean).join(', ');
   const trailer = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${game.title} ${game.system ? `${game.system} gameplay` : 'game trailer'}`)}`;
   const sheet = el('div', 'sheet', cover(game), heading, el('p', 'facts', facts),
-    el('div', 'actions', starButton(game, 'chip fav', el('span')), link('chip', game.system ? 'Watch gameplay' : 'Watch trailer', trailer), shareButton(game)));
+    el('div', 'actions', starButton(game, 'chip fav', el('span')), link('chip', game.system ? 'Watch gameplay' : 'Watch trailer', trailer, ['action', 'trailer']), shareButton(game)));
   if (game.description) sheet.append(el('p', 'about', game.description));
   sheet.append(
     el('h3', '', 'Included with'),
     el('ul', 'included', ...Object.keys(FULL_NAME).filter(id => game.subs[id])
       .map(id => el('li', '', FULL_NAME[id], platformIcons(game.subs[id])))),
-    el('div', 'actions', ...Object.entries(game.links).map(([store, url]) => link('chip store', STORE[store], url))));
+    el('div', 'actions', ...Object.entries(game.links).map(([store, url]) => link('chip store', STORE[store], url, ['store', store]))));
   dialog.replaceChildren(close, ...(game.shots ? [gallery(game)] : []), sheet);
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -381,7 +390,10 @@ let openService = null;
 function toggleTier(id, group) {
   const on = !ticked.has(id);
   for (const [other] of group) ticked.delete(other);
-  if (on) ticked.add(id);
+  if (on) {
+    ticked.add(id);
+    track('plan', id);
+  }
   save(SUBSCRIPTIONS, [...ticked]);
   paintServices();
   update();
@@ -446,6 +458,7 @@ function buildFilters() {
     chip.dataset.size = key;
     chip.addEventListener('click', () => {
       size = key;
+      if (key === 'aaa') track('action', 'aaa');
       paintFilters();
       update();
       toResults();
@@ -456,7 +469,10 @@ function buildFilters() {
   $('filters').firstElementChild.append(...names.map(name => {
     const chip = button('chip', '', name);
     chip.addEventListener('click', () => {
-      if (!genres.delete(name)) genres.add(name);
+      if (!genres.delete(name)) {
+        genres.add(name);
+        track('genre', name);
+      }
       paintFilters();
       update();
       toResults();
@@ -494,11 +510,15 @@ $('sort').addEventListener('click', () => {
 });
 $('favorites').addEventListener('click', () => {
   onlyFavorites = !onlyFavorites;
+  if (onlyFavorites) track('action', 'favorites');
   paintFavorites();
   update();
   toResults();
 });
-$('surprise').addEventListener('click', () => openDetails(results[Math.floor(Math.random() * results.length)]));
+$('surprise').addEventListener('click', () => {
+  track('action', 'surprise');
+  openDetails(results[Math.floor(Math.random() * results.length)]);
+});
 $('clear').addEventListener('click', () => {
   ticked.clear();
   genres.clear();
@@ -512,9 +532,14 @@ $('clear').addEventListener('click', () => {
   update();
   updateWall();
 });
-let typing;
+let typing, settled;
 $('search').addEventListener('input', () => {
   clearTimeout(typing);
+  clearTimeout(settled);
+  settled = setTimeout(() => { // count finished searches, not every letter
+    const text = $('search').value.toLowerCase().replace(/[^\p{L}\p{N} .:&'-]/gu, '').trim().slice(0, 40);
+    if (text.length > 1) track(found, text);
+  }, 1500);
   typing = setTimeout(() => {
     similarFor = '';
     update();

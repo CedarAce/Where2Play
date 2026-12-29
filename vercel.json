@@ -1,1 +1,2 @@
-{ "framework": null, "buildCommand": null, "installCommand": "", "outputDirectory": "public" }
+{ "framework": null, "buildCommand": null, "installCommand": "", "outputDirectory": "public",
+  "rewrites": [{ "source": "/hq", "destination": "/api/hq" }] }

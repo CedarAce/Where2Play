@@ -24,3 +24,10 @@ Add a line to `public/keywords.js`, for example `['hitman', 'assassin contract k
 Import the repository in Vercel, choose the "Other" preset, and set the output directory to `public`. Every push to the main branch redeploys the site.
 
 Unofficial and not affiliated with Sony, Microsoft, Nintendo, EA or Ubisoft. SEGA Genesis titles come from [Wikipedia](https://en.wikipedia.org/wiki/Nintendo_Classics) (CC BY-SA).
+
+## Visitor numbers
+`/hq` shows visits, searches and clicks. It needs two things in the Vercel project, then a redeploy:
+- an Upstash Redis store connected from the Storage tab, which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`
+- an environment variable called `HQ_PASSWORD` (the user name is `admin`)
+
+Add `?from=name` to a link to see how many visits it brought, for example `?from=r-gamepass`. No cookies or IP addresses are stored.
