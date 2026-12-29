@@ -1,13 +1,24 @@
 import { searchGames } from './search.js';
 
 const BRANDS = [
-  ['PlayStation Plus', [['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']]],
-  ['Xbox Game Pass', [['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate'], ['gp-pc', 'PC Game Pass']]],
-  ['Nintendo', [['nso', 'Switch Online'], ['nso-exp', 'Switch Online + Expansion Pack']]],
-  ['Others', [['ea', 'EA Play'], ['ubisoft', 'Ubisoft+ Classics']]],
+  ['PlayStation Plus', 'ps', [['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']]],
+  ['Xbox Game Pass', 'xbox', [['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate'], ['gp-pc', 'PC Game Pass']]],
+  ['Nintendo Switch Online', 'switch', [['nso', 'Standard'], ['nso-exp', 'Expansion Pack']]],
+  ['EA Play', 'ea', [['ea', 'EA Play']]],
+  ['Ubisoft+', 'ubisoft', [['ubisoft', 'Classics']]],
 ];
-const FULL_NAME = Object.fromEntries(BRANDS.flatMap(([brand, subs]) =>
-  subs.map(([id, name]) => [id, brand === 'Others' || brand === 'Nintendo' || id === 'gp-pc' ? name : `${brand} ${name}`])));
+const FULL_NAME = {
+  ...Object.fromEntries(BRANDS.flatMap(([brand, , subs]) => subs.map(([id, name]) => [id, `${brand} ${name}`]))),
+  'gp-pc': 'PC Game Pass', nso: 'Nintendo Switch Online', 'nso-exp': 'Switch Online + Expansion Pack', ea: 'EA Play',
+};
+// Well-known games go on the wall first. Any that leave a service are replaced by the newest games.
+const FAMOUS = [
+  'God of War Ragnarök', 'Forza Horizon 6', 'Cyberpunk 2077', 'Hollow Knight: Silksong', 'Ghost of Tsushima',
+  'Halo Infinite', 'The Last of Us Part I', 'Minecraft', "Marvel's Spider-Man: Miles", 'Diablo IV',
+  'Horizon Forbidden West', 'Battlefield 6', 'Far Cry 6', "Assassin's Creed", 'It Takes Two', 'Super Metroid',
+  'The Legend of Zelda', 'Super Mario',
+];
+const WALL = 13;
 const PLATFORM = { ps: 'PlayStation', xbox: 'Xbox', pc: 'PC', switch: 'Nintendo Switch' };
 const STORE = { ps: 'View on PlayStation Store', ms: 'View on Xbox store', nin: 'View on Nintendo' };
 const PAGE = 60;
@@ -34,20 +45,23 @@ function saveTicks() {
   try { localStorage.setItem(SAVED, JSON.stringify([...ticked])); } catch { /* private browsing */ }
 }
 
-function platformIcons(platforms) {
-  const wrap = el('span', 'platforms');
-  for (const p of Object.keys(PLATFORM).filter(p => platforms.includes(p))) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+function icon(name, label) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS(svg.namespaceURI, 'use');
+  use.setAttribute('href', `#i-${name}`);
+  if (label) {
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', PLATFORM[p]);
+    svg.setAttribute('aria-label', label);
     const title = document.createElementNS(svg.namespaceURI, 'title');
-    title.textContent = PLATFORM[p];
-    const use = document.createElementNS(svg.namespaceURI, 'use');
-    use.setAttribute('href', `#i-${p}`);
-    svg.append(title, use);
-    wrap.append(svg);
-  }
-  return wrap;
+    title.textContent = label;
+    svg.append(title);
+  } else svg.setAttribute('aria-hidden', 'true');
+  svg.append(use);
+  return svg;
+}
+
+function platformIcons(platforms) {
+  return el('span', 'platforms', ...Object.keys(PLATFORM).filter(p => platforms.includes(p)).map(p => icon(p, PLATFORM[p])));
 }
 
 function cover(game) {
@@ -60,6 +74,7 @@ function cover(game) {
   img.decoding = 'async';
   img.onerror = fallback;
   img.src = game.image;
+  box.style.setProperty('--art', `url("${encodeURI(decodeURI(game.image))}")`);
   box.append(img);
   return box;
 }
@@ -89,6 +104,37 @@ function showMore() {
   });
 }
 
+const isMine = game => !ticked.size || Object.keys(game.subs).some(id => ticked.has(id));
+
+/** Fills the curved wall with covers from the ticked subscriptions, best known in the middle. */
+function updateWall() {
+  const pool = games.filter(g => g.image && isMine(g));
+  const picks = new Set(FAMOUS.map(name => pool.find(g => g.title.replaceAll('’', "'").startsWith(name))).filter(Boolean));
+  for (const g of pool.toSorted(SORTS.new)) {
+    if (picks.size >= WALL) break;
+    picks.add(g);
+  }
+  const chosen = [...picks].slice(0, WALL);
+  for (const ring of document.querySelectorAll('.ring')) {
+    ring.replaceChildren(...chosen.map((game, n) => {
+      const img = new Image();
+      img.alt = '';
+      img.src = game.image;
+      img.onerror = () => img.remove();
+      img.style.setProperty('--i', n % 2 ? (n + 1) / 2 : -n / 2);
+      if (ring.id) img.addEventListener('click', () => openDetails(game));
+      return img;
+    }));
+    ring.getAnimations().forEach(a => a.cancel());
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      ring.animate([{ rotate: 'y 32deg' }, { rotate: 'y 0deg' }],
+        { duration: 1100, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+      // Fade the parent: opacity on the ring itself would flatten its 3D.
+      ring.parentElement.animate([{ opacity: 0 }, {}], 500);
+    }
+  }
+}
+
 const SORTS = {
   az: () => 0, // the data file is already in this order
   new: (a, b) => (b.released ?? '').localeCompare(a.released ?? ''),
@@ -98,7 +144,7 @@ function update() {
   const query = $('search').value;
   const genre = $('genre').value;
   const mine = games.filter(g =>
-    (!ticked.size || Object.keys(g.subs).some(id => ticked.has(id))) && (!genre || g.genres.includes(genre)));
+    isMine(g) && (!genre || g.genres.includes(genre)));
   const searching = Boolean(query.trim());
   results = searching ? searchGames(mine, query) : mine.toSorted(SORTS[$('sort').value]);
 
@@ -147,7 +193,7 @@ function openDetails(game) {
 }
 
 function buildPicker() {
-  $('brands').append(...BRANDS.map(([brand, subs]) => {
+  $('brands').append(...BRANDS.map(([brand, logo, subs]) => {
     const options = el('div', 'options', ...subs.map(([id, name]) => {
       const input = el('input');
       input.type = 'checkbox';
@@ -155,7 +201,7 @@ function buildPicker() {
       input.checked = ticked.has(id);
       return el('label', 'option', input, el('span', '', name));
     }));
-    const row = el('div', 'brand', el('span', 'brand-name', brand), options);
+    const row = el('div', `brand ${logo}`, el('span', 'brand-name', icon(logo), brand), options);
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', brand);
     return row;
@@ -168,12 +214,14 @@ $('picker').addEventListener('change', ({ target }) => {
   target.checked ? ticked.add(target.value) : ticked.delete(target.value);
   saveTicks();
   update();
+  updateWall();
 });
 $('clear').addEventListener('click', () => {
   ticked.clear();
   saveTicks();
   for (const input of $('picker').querySelectorAll('input')) input.checked = false;
   update();
+  updateWall();
 });
 let typing;
 $('search').addEventListener('input', () => {
@@ -198,6 +246,7 @@ try {
   const date = new Date(`${data.updated}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'long' });
   $('updated').textContent = `Checked daily. Lists last changed ${date}.`;
   update();
+  updateWall();
   new IntersectionObserver(([entry]) => entry.isIntersecting && showMore(), { rootMargin: '600px' }).observe($('more'));
 } catch (err) {
   console.error(err);
