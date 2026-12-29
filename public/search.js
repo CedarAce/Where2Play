@@ -56,14 +56,17 @@ function wordScore(word, entry) {
   return 0;
 }
 
-/** Best matches first. A blank query returns the list untouched. */
-export function searchGames(games, query) {
+function parse(query) {
   const phrase = normalise(query);
-  if (!phrase) return query.trim() ? [] : games;
   const all = phrase.split(' ');
   const useful = all.filter(w => !FILLER.has(w));
-  const terms = (useful.length ? useful : all).map(stem);
-  const squashed = phrase.replaceAll(' ', '');
+  return { phrase, terms: (useful.length ? useful : all).map(stem), squashed: phrase.replaceAll(' ', '') };
+}
+
+/** Best matches first. A blank query returns the list untouched. */
+export function searchGames(games, query) {
+  const { phrase, terms, squashed } = parse(query);
+  if (!phrase) return query.trim() ? [] : games;
 
   const scored = [];
   for (const game of games) {
@@ -83,4 +86,19 @@ export function searchGames(games, query) {
   scored.sort((a, b) => b.score - a.score);
   const cutoff = Math.max(0, ...scored.map(s => s.base)) * 0.3;
   return scored.filter(s => s.score >= cutoff).map(s => s.game);
+}
+
+/**
+ * Games in `others` that the query names, when nothing in `mine` is a real match.
+ * A word found only in a description does not count as a real match.
+ */
+export function foundElsewhere(mine, others, query) {
+  const { phrase, terms, squashed } = parse(query);
+  if (!phrase) return [];
+  const matches = (game, least) => {
+    const entry = indexOf(game);
+    return (squashed.length >= 4 && entry.squashed.includes(squashed)) || terms.every(t => wordScore(t, entry) >= least);
+  };
+  if (mine.some(game => matches(game, 5))) return []; // name, series keyword or genre
+  return searchGames(others.filter(game => matches(game, 9)), query); // name only, no typos
 }

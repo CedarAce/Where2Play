@@ -1,4 +1,4 @@
-import { searchGames } from './search.js';
+import { searchGames, foundElsewhere } from './search.js';
 import { shardOf } from './shard.js';
 
 // Tiers in one group replace each other, because nobody has two levels of the same service.
@@ -51,6 +51,7 @@ let results = [];
 let shown = 0;
 let sort = 'new';
 let onlyFavorites = false;
+let similarFor = ''; // the search for which the visitor asked to see similar games
 const genres = new Set();
 let size = 'all';
 const SIZES = {
@@ -137,10 +138,15 @@ function starButton(game, className, ...children) {
 
 const isNew = game => game.added && Date.now() - Date.parse(game.added) < NEW_FOR;
 
+/** The cheapest way in for each service, such as "PlayStation Plus Extra, PC Game Pass". */
+const whereToPlay = game => SERVICES.flatMap(s => s.groups)
+  .map(group => group.find(([id]) => game.subs[id])).filter(Boolean).map(([id]) => FULL_NAME[id]).join(', ');
+
 function card(game) {
   const icons = platformIcons(playableOn(game));
   if (game.system) icons.append(game.system);
   const open = button('game', '', cover(game), el('span', 'title', game.title), icons);
+  if (!isMine(game) && !onlyFavorites) open.append(el('span', 'where', whereToPlay(game)));
   open.addEventListener('click', () => openDetails(game));
   const item = el('li', '', open, starButton(game, 'star'));
   if (isNew(game)) item.append(el('span', 'new', 'New'));
@@ -178,10 +184,10 @@ function updateWall() {
       if (ring.id) img.addEventListener('click', () => openDetails(game));
       return img;
     }));
-    ring.getAnimations().forEach(a => a.cancel());
+    ring.getAnimations().filter(a => !(a instanceof CSSAnimation)).forEach(a => a.cancel());
     if (!calm.matches) {
       ring.animate([{ rotate: 'y 32deg' }, { rotate: 'y 0deg' }],
-        { duration: 1100, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+        { duration: 1100, easing: 'cubic-bezier(.16, 1, .3, 1)', composite: 'add' });
       // Fade the parent: opacity on the ring itself would flatten its 3D.
       ring.parentElement.animate([{ opacity: 0 }, {}], 500);
     }
@@ -197,9 +203,13 @@ const SORTS = {
 function update() {
   const query = $('search').value;
   const searching = Boolean(query.trim());
-  const pool = games.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g))
-    && SIZES[size][1](g) && (!genres.size || g.genres.some(name => genres.has(name))));
+  const filtered = games.filter(g => SIZES[size][1](g) && (!genres.size || g.genres.some(name => genres.has(name))));
+  const pool = filtered.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g)));
   results = searching ? searchGames(pool, query) : pool.toSorted(SORTS[sort][1]);
+  const similar = results.length;
+  const elsewhere = searching && ticked.size && !onlyFavorites && similarFor !== query
+    ? foundElsewhere(pool, filtered.filter(g => !isMine(g)), query) : [];
+  if (elsewhere.length) results = elsewhere;
 
   $('sort').lastElementChild.textContent = searching ? 'Best match' : SORTS[sort][0];
   $('sort').title = 'Change the order';
@@ -209,9 +219,10 @@ function update() {
   const n = results.length;
   const noun = onlyFavorites ? 'favorite' : 'game';
   $('count').textContent = `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}${ticked.size && !onlyFavorites ? ' you can play' : ''}`;
+  if (elsewhere.length) $('count').textContent = 'Not in your subscriptions';
 
   const gone = onlyFavorites ? [...favorites].filter(([id]) => !games.some(g => g.id === id)) : [];
-  $('note').hidden = !gone.length;
+  $('note').hidden = !gone.length && !elsewhere.length;
   if (gone.length) {
     const forget = button('', '', 'Remove');
     forget.addEventListener('click', () => {
@@ -220,6 +231,15 @@ function update() {
       update();
     });
     $('note').replaceChildren(`No longer in any subscription: ${gone.map(([, title]) => title).join(', ')}. `, forget);
+  }
+
+  if (elsewhere.length) {
+    $('note').replaceChildren(n === 1 ? `${results[0].title} is on ${whereToPlay(results[0])}. ` : `Found ${n} on other services. `);
+    if (similar) {
+      const show = button('', '', `Show ${similar} similar ${similar === 1 ? 'game' : 'games'} you can play`);
+      show.addEventListener('click', () => { similarFor = query; update(); });
+      $('note').append(show);
+    }
   }
 
   $('empty').hidden = n > 0;
@@ -237,9 +257,12 @@ function emptyText(query, searching) {
   return searching ? 'No games match. Try fewer words, or a different name.' : 'No games match these filters. Try removing one.';
 }
 
+/** Height of the search bar and buttons that stay on screen while the list scrolls. */
+const stuck = () => $('dock').offsetHeight + $('tools').offsetHeight;
+
 /** After a filter change, bring the start of the list back under the search bar. */
 function toResults(always) {
-  const top = document.querySelector('.bar').offsetTop - $('dock').offsetHeight;
+  const top = document.querySelector('.bar').offsetTop - stuck();
   if (always || scrollY > top) scrollTo({ top });
 }
 
@@ -382,20 +405,20 @@ function paintServices() {
 function openTiers(service) {
   openService = openService === service ? null : service;
   if (openService) {
-    $('tiers').firstElementChild.replaceChildren(...service.groups.flatMap(group => group.map(([id, name]) => {
+    $('tiers').firstElementChild.replaceChildren(...service.groups.map(group => el('div', 'plans', ...group.map(([id, name]) => {
       const total = games.filter(g => g.subs[id]).length;
       const chip = button(`chip ${service.icon}`, '', name, el('small', '', total ? `${total}` : ''));
       chip.dataset.id = id;
       chip.addEventListener('click', () => toggleTier(id, group));
       return chip;
-    })));
+    }))));
   }
   $('tiers').classList.toggle('open', Boolean(openService));
   paintServices();
 }
 
 function buildServices() {
-  $('services').append(...SERVICES.map(service => {
+  $('tiers').before(...SERVICES.map(service => {
     const all = service.groups.flat();
     service.single = all.length === 1;
     const node = button(`service ${service.icon}`, '', icon(service.icon), service.name, el('small', '', service.single && service.name !== all[0][1] ? all[0][1] : ''));
@@ -456,7 +479,7 @@ paintFavorites();
 
 $('filter-toggle').addEventListener('click', () => {
   // The panel sits at the top of the list. Bring it into view if the list is scrolled.
-  const top = $('filters').offsetTop - $('dock').offsetHeight;
+  const top = $('filters').offsetTop - stuck();
   const away = scrollY > top + 40;
   const open = away || !$('filters').classList.contains('open');
   $('filters').classList.toggle('open', open);
@@ -493,6 +516,7 @@ let typing;
 $('search').addEventListener('input', () => {
   clearTimeout(typing);
   typing = setTimeout(() => {
+    similarFor = '';
     update();
     toResults(Boolean($('search').value.trim()));
   }, 150);
@@ -504,6 +528,9 @@ $('details').addEventListener('close', () => {
   else history.replaceState(null, '', location.pathname); // opened from a shared link
 });
 addEventListener('popstate', followAddress);
+// Once the wall is out of sight, stop moving it and give the search bar a solid background.
+new IntersectionObserver(([entry]) => document.querySelector('main').classList.toggle('scrolled', !entry.isIntersecting))
+  .observe(document.querySelector('.screen'));
 
 try {
   const res = await fetch('data/games.json');

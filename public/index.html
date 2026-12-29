@@ -6,12 +6,22 @@
   <title>Where2Play: every game in your subscriptions</title>
   <meta name="description" content="Tick the gaming subscriptions you have and see every game you can play on PlayStation Plus, Game Pass, Nintendo Switch Online, EA Play and Ubisoft+.">
   <meta name="theme-color" content="#000000">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://where2play.vercel.app/">
+  <meta property="og:title" content="See every game you already pay for">
+  <meta property="og:description" content="Pick your gaming subscriptions and see everything you can play. Free, no account.">
+  <meta property="og:image" content="https://where2play.vercel.app/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A curved wall of game covers above the words: See every game you already pay for">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
+  <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
   <svg hidden>
@@ -42,26 +52,28 @@
       <div class="wall"><div class="ring" id="wall"></div></div>
     </div>
 
+    <h1>See every game you already pay for</h1>
+
     <section class="picker" aria-labelledby="picker-title">
-      <h1 id="picker-title">See every game you already pay for</h1>
-      <p class="lead">What do you have?</p>
-      <div class="services" id="services"></div>
-      <div class="fold" id="tiers"><div></div></div>
+      <h2 class="lead" id="picker-title">Which subscriptions do you have?</h2>
+      <div class="services" id="services">
+        <div class="fold" id="tiers"><div></div></div>
+      </div>
     </section>
 
-    <section class="dock" id="dock" aria-label="Search and filter">
+    <search class="dock" id="dock">
       <label class="search">
         <svg aria-hidden="true"><use href="#i-search"/></svg>
         <input id="search" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search"
           aria-label="Search games" placeholder="Search a name, or describe a game">
       </label>
-      <div class="tools">
+    </search>
+    <div class="tools" id="tools">
         <button class="chip" id="filter-toggle" type="button" aria-expanded="false" aria-controls="filters"><span>Filters</span><svg aria-hidden="true"><use href="#i-down"/></svg></button>
         <button class="chip" id="sort" type="button"><svg aria-hidden="true"><use href="#i-sort"/></svg><span>Newest first</span></button>
         <button class="chip fav" id="favorites" type="button" aria-label="Favorites" aria-pressed="false"><svg aria-hidden="true"><use href="#i-star"/></svg><span class="word">Favorites</span><span id="favorite-count"></span></button>
         <button class="chip" id="surprise" type="button" aria-label="Surprise me" title="Open a random game"><svg aria-hidden="true"><use href="#i-dice"/></svg><span class="word">Surprise me</span></button>
-      </div>
-    </section>
+    </div>
     <div class="fold" id="filters"><div>
         <div class="sizes"><div id="sizes" role="group" aria-label="Size of game"></div></div>
     </div></div>
