@@ -8,12 +8,12 @@
   <meta name="theme-color" content="#000000">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://where2play.vercel.app/">
-  <meta property="og:title" content="See every game you already pay for">
+  <meta property="og:title" content="What can you play tonight?">
   <meta property="og:description" content="Pick your gaming subscriptions and see everything you can play. Free, no account.">
   <meta property="og:image" content="https://where2play.vercel.app/og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="A curved wall of game covers above the words: See every game you already pay for">
+  <meta property="og:image:alt" content="A curved wall of game covers above the words: What can you play tonight?">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -51,7 +51,7 @@
       <div class="wall"><div class="ring" id="wall"></div></div>
     </div>
 
-    <h1>See every game you already pay for</h1>
+    <h1>What can you play tonight?</h1>
 
     <section class="picker" aria-labelledby="picker-title">
       <h2 class="lead" id="picker-title">Which subscriptions do you have?</h2>
@@ -79,6 +79,7 @@
 
     <div class="bar">
       <p id="count" role="status">Loading games</p>
+      <button class="quick" id="recent" type="button" hidden></button>
       <p id="note" hidden></p>
       <button id="clear" type="button" hidden>Clear filters</button>
     </div>
@@ -89,12 +90,25 @@
   </main>
 
   <footer>
+    <p><button class="chip" id="feedback-open" type="button">Send feedback</button></p>
     <p>AAA is an estimate: games from major publishers that have a lot of player ratings or a full launch price.</p>
     <p id="updated"></p>
     <p>Visits, searches and clicks are counted to improve the site. No cookies, no accounts, nothing that identifies you.</p>
     <p>US catalogs. Ubisoft+ shows the Classics list on PlayStation only. Game lists come from PlayStation, Xbox and Nintendo, with SEGA Genesis titles from <a href="https://en.wikipedia.org/wiki/Nintendo_Classics">Wikipedia</a> (CC BY-SA). Where2Play is unofficial and not affiliated with any of these companies.</p>
   </footer>
 
+  <dialog id="feedback" aria-labelledby="feedback-title">
+    <form method="dialog">
+      <h2 id="feedback-title">Send feedback</h2>
+      <p id="feedback-about">A wrong game, a missing one, or an idea.</p>
+      <textarea id="feedback-text" rows="5" maxlength="1000" required aria-labelledby="feedback-title"></textarea>
+      <p id="feedback-status" role="status"></p>
+      <div class="actions">
+        <button class="chip" type="button" id="feedback-close">Close</button>
+        <button class="chip store" type="submit">Send</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="details" aria-labelledby="details-title"></dialog>
   <noscript>Where2Play needs JavaScript to show its game list.</noscript>
 </body>

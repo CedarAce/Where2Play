@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { anonymous, lastDays, ready, redis, report } from '../lib/store.mjs';
+import { anonymous, lastDays, readFeedback, ready, redis, report } from '../lib/store.mjs';
 
 const RANGES = { 1: 'Today', 7: '7 days', 30: '30 days', 90: '90 days' };
 const HEADERS = {
@@ -37,6 +37,7 @@ const NAMES = {
   phone: 'Phone', tablet: 'Tablet', computer: 'Computer', yes: 'Been here before', no: 'First visit',
   favorite: 'Added a favorite', share: 'Shared a game', trailer: 'Opened a trailer', surprise: 'Surprise me',
   similar: 'Showed similar games', favorites: 'Opened favorites', aaa: 'AAA filter',
+  recent: 'Recently added',
 };
 let titles;
 function titleOf(id) {
@@ -69,7 +70,11 @@ function chart(days, visitors, visits) {
     `<tr><td>${shortDay(d)}<td>${num(visitors[i])}<td>${num(visits[i])}</tr>`).reverse().join('')}</table></details></section>`;
 }
 
-export function page(days, { visitors, visits, counts }) {
+const messages = all => `<section class="wide"><h2>Feedback</h2>${all.length ? `<ol>${all.map(m =>
+  `<li class="msg"><span>${esc(m.text)}</span><small>${shortDay(m.day)}${m.about ? `, about ${esc(m.about)}` : ''}</small></li>`).join('')}</ol>`
+  : '<p class="none">Nothing yet</p>'}</section>`;
+
+export function page(days, { visitors, visits, counts }, feedback = []) {
   const sum = (...types) => types.flatMap(t => counts[t] ?? []).reduce((n, [, c]) => n + c, 0);
   const tiles = [
     ['Visitors', visitors.reduce((a, b) => a + b, 0)], ['Visits', sum('source')],
@@ -91,6 +96,7 @@ export function page(days, { visitors, visits, counts }) {
   ${list('New or returning', counts.returning)}
   ${list('Devices', counts.device)}
   ${list('Countries', counts.country, { name: c => countries.of(c) })}
+  ${messages(feedback)}
   </main><footer>Days are in Eastern time. A person who comes back on another day counts as a visitor again. Visitors who ask not to be tracked are left out. Data is kept for 100 days.</footer>`);
 }
 
@@ -107,7 +113,7 @@ nav a[aria-current]{background:#fff;color:#000}:focus-visible{outline:3px solid 
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:.75rem;align-items:start}.wide{grid-column:1/-1}
 .hint,.none,footer{color:var(--quiet);font-size:.875rem}ol{list-style:none;padding:0;margin-top:.7rem}
 li{display:grid;grid-template-columns:1fr auto;gap:.15rem 1rem;padding:.35rem 0}li span{overflow-wrap:anywhere}li b,td{font-variant-numeric:tabular-nums}li i{grid-column:1/-1;height:.25rem;min-width:.25rem;border-radius:.125rem;background:var(--gold)}
-.none{margin-top:.7rem}summary{cursor:pointer;color:var(--quiet);padding:.6rem 0;font-size:.9rem}
+.none{margin-top:.7rem}.msg{display:block;padding:.6rem 0}.msg span{display:block;white-space:pre-line}.msg small{color:var(--quiet)}summary{cursor:pointer;color:var(--quiet);padding:.6rem 0;font-size:.9rem}
 .plot{position:relative;display:flex;align-items:flex-end;gap:2px;height:11rem;margin-top:2rem;border-bottom:1px solid #3a3d45}.max{position:absolute;top:-1.5rem;left:0;color:var(--quiet);font-size:.8rem}
 .day{position:relative;flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center}.day i{width:100%;max-width:1.5rem;border-radius:4px 4px 0 0;background:var(--gold)}.day:hover i{background:#fff}
 .tip{display:none;position:absolute;z-index:1;bottom:calc(100% - 3rem);left:50%;translate:-50% 0;padding:.5rem .8rem;border-radius:.7rem;background:#fff;color:#000;font-size:.85rem;white-space:nowrap;pointer-events:none}.tip b{display:block}.day:is(:hover,:focus-visible) .tip{display:block}
@@ -125,7 +131,7 @@ export async function GET(request) {
     if (state !== 'in') return say(401, 'Sign in to see this page.', { 'www-authenticate': 'Basic realm="Where2Play HQ", charset="UTF-8"' });
     const asked = Number(new URL(request.url, 'https://x').searchParams.get('days'));
     const days = lastDays(RANGES[asked] ? asked : 7);
-    return new Response(page(days, await report(days)), { headers: HEADERS });
+    return new Response(page(days, ...await Promise.all([report(days), readFeedback()])), { headers: HEADERS });
   } catch (err) {
     console.error(err.message);
     return say(500, 'The numbers did not load. Try again in a minute.');

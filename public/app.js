@@ -52,6 +52,7 @@ let results = [];
 let shown = 0;
 let sort = 'new';
 let onlyFavorites = false;
+let onlyNew = false;
 let found = 'search'; // how the last search went: search, elsewhere or nothing
 let similarFor = ''; // the search for which the visitor asked to see similar games
 const genres = new Set();
@@ -141,7 +142,9 @@ function starButton(game, className, ...children) {
   return node;
 }
 
-const isNew = game => game.added && Date.now() - Date.parse(game.added) < NEW_FOR;
+// Microsoft's list is about Game Pass, so it only matters to people who have it, or who have not said.
+const onGamePass = game => !ticked.size || Object.keys(game.subs).some(id => id.startsWith('gp-') && ticked.has(id));
+const isNew = game => (game.added && Date.now() - Date.parse(game.added) < NEW_FOR) || (game.recent && onGamePass(game));
 
 /** The cheapest way in for each service, such as "PlayStation Plus Extra, PC Game Pass". */
 const whereToPlay = game => SERVICES.flatMap(s => s.groups)
@@ -209,7 +212,9 @@ function update() {
   const query = $('search').value;
   const searching = Boolean(query.trim());
   const filtered = games.filter(g => SIZES[size][1](g) && (!genres.size || g.genres.some(name => genres.has(name))));
-  const pool = filtered.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g)));
+  const all = filtered.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g)));
+  paintQuick(all, searching);
+  const pool = onlyNew ? all.filter(isNew) : all;
   results = searching ? searchGames(pool, query) : pool.toSorted(SORTS[sort][1]);
   const similar = results.length;
   const elsewhere = searching && ticked.size && !onlyFavorites && similarFor !== query
@@ -220,11 +225,12 @@ function update() {
   $('sort').title = 'Change the order';
   $('sort').disabled = searching;
   $('surprise').disabled = !results.length;
-  $('clear').hidden = !(ticked.size || genres.size || size !== 'all' || onlyFavorites || searching);
+  $('clear').hidden = !(ticked.size || genres.size || size !== 'all' || onlyFavorites || onlyNew || searching);
   const n = results.length;
   found = elsewhere.length ? 'elsewhere' : n ? 'search' : 'nothing';
   const noun = onlyFavorites ? 'favorite' : 'game';
   $('count').textContent = `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}${ticked.size && !onlyFavorites ? ' you can play' : ''}`;
+  if (onlyNew) $('count').textContent = `${n} recently added`;
   if (elsewhere.length) $('count').textContent = 'Not in your subscriptions';
 
   const gone = onlyFavorites ? [...favorites].filter(([id]) => !games.some(g => g.id === id)) : [];
@@ -253,6 +259,14 @@ function update() {
   shown = 0;
   $('grid').replaceChildren();
   showMore();
+}
+
+/** A small button under the count. It only shows when something is new. */
+function paintQuick(pool, searching) {
+  const n = searching || onlyFavorites ? 0 : pool.filter(isNew).length;
+  if (!n) onlyNew = false;
+  $('recent').hidden = !n;
+  $('recent').textContent = onlyNew ? 'Show all' : `${n} recently added`;
 }
 
 function emptyText(query, searching) {
@@ -366,6 +380,9 @@ function showDetails(game) {
     el('ul', 'included', ...Object.keys(FULL_NAME).filter(id => game.subs[id])
       .map(id => el('li', '', FULL_NAME[id], platformIcons(game.subs[id])))),
     el('div', 'actions', ...Object.entries(game.links).map(([store, url]) => link('chip store', STORE[store], url, ['store', store]))));
+  const report = button('report', '', 'Report a mistake');
+  report.addEventListener('click', () => openFeedback(game));
+  sheet.append(report);
   dialog.replaceChildren(close, ...(game.shots ? [gallery(game)] : []), sheet);
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -383,6 +400,35 @@ function followAddress() {
   if (game) showDetails(game);
   else if ($('details').open) $('details').close();
 }
+
+// ---------- Feedback ----------
+let feedbackAbout = null;
+function openFeedback(game) {
+  feedbackAbout = game;
+  $('feedback-title').textContent = game ? 'Report a mistake' : 'Send feedback';
+  $('feedback-about').textContent = game ? `What is wrong with ${game.title}?` : 'A wrong game, a missing one, or an idea.';
+  $('feedback-status').textContent = '';
+  $('feedback').showModal();
+  $('feedback-text').focus();
+}
+$('feedback-open').addEventListener('click', () => openFeedback(null));
+$('feedback-close').addEventListener('click', () => $('feedback').close());
+$('feedback').addEventListener('submit', async e => {
+  e.preventDefault();
+  const send = e.target.querySelector('[type=submit]');
+  send.disabled = true;
+  $('feedback-status').textContent = 'Sending';
+  try {
+    const res = await fetch('/api/feedback', { method: 'POST', body: JSON.stringify({ text: $('feedback-text').value, about: feedbackAbout?.title }) });
+    if (res.status === 429) throw new Error('That is a lot of messages. Try again in an hour.');
+    if (!res.ok) throw new Error('It did not send. Try again later.');
+    $('feedback-text').value = '';
+    $('feedback-status').textContent = 'Sent. Thank you!';
+  } catch (err) {
+    $('feedback-status').textContent = err instanceof TypeError ? 'It did not send. Check your connection.' : err.message;
+  }
+  send.disabled = false;
+});
 
 // ---------- Controls ----------
 let openService = null;
@@ -515,6 +561,11 @@ $('favorites').addEventListener('click', () => {
   update();
   toResults();
 });
+$('recent').addEventListener('click', () => {
+  onlyNew = !onlyNew;
+  if (onlyNew) track('action', 'recent');
+  update();
+});
 $('surprise').addEventListener('click', () => {
   track('action', 'surprise');
   openDetails(results[Math.floor(Math.random() * results.length)]);
@@ -523,6 +574,7 @@ $('clear').addEventListener('click', () => {
   ticked.clear();
   genres.clear();
   size = 'all';
+  onlyNew = false;
   onlyFavorites = false;
   $('search').value = '';
   save(SUBSCRIPTIONS, []);

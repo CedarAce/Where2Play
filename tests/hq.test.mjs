@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clean, lastDays } from '../lib/store.mjs';
+import { clean, lastDays, saveFeedback } from '../lib/store.mjs';
 import { GET, page, signIn } from '../api/hq.js';
 
 const ask = login => new Request('https://x/hq', { headers: login ? { authorization: `Basic ${btoa(login)}` } : {} });
@@ -48,4 +48,13 @@ test('the page escapes what visitors typed', () => {
 
 test('lists days in order across a month end', () => {
   assert.deepEqual(lastDays(3, '2027-01-01'), ['2026-12-30', '2026-12-31', '2027-01-01']);
+});
+
+test('feedback is escaped and limited to five an hour', async () => {
+  const html = page(['2026-12-29'], { visitors: [0], visits: [0], counts: {} }, [{ day: '2026-12-29', text: '<img src=x>', about: '<i>' }]);
+  assert.ok(!html.includes('<img src=x>') && !html.includes('<i>,') && html.includes('&#60;img'));
+  const run = counter();
+  const sent = [];
+  for (let i = 0; i < 6; i++) sent.push(await saveFeedback(ask(), { text: 'hi' }, run));
+  assert.deepEqual(sent, [true, true, true, true, true, false]);
 });

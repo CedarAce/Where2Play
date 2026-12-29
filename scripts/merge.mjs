@@ -87,6 +87,7 @@ export function mergeGames(sources) {
       card.aaa ||= looksAAA(entry);
       if (!card.shots?.length) card.shots = entry.shots;
       card.system ??= entry.system;
+      card.recent ||= entry.recent;
       if (entry.released && (!card.released || entry.released < card.released)) card.released = entry.released;
       card.genres = [...new Set([...card.genres, ...entry.genres])];
       for (const sub of INCLUDED_IN[source] ?? [source]) {

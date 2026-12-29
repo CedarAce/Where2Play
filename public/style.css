@@ -166,7 +166,10 @@ h1 {
 .star[aria-pressed=true] svg { fill: var(--gold); stroke: var(--gold); }
 li:hover .star, .star:focus-visible, .star[aria-pressed=true] { opacity: 1; }
 @media (hover: none) { .star { opacity: 1; } }
+.quick { min-height: 2.75rem; padding: 0 1rem; border: 0; background: none; color: var(--gold); font-weight: 550; }
+.quick:hover { text-decoration: underline; text-underline-offset: .25em; }
 .new { position: absolute; z-index: 1; left: .6rem; top: .6rem; padding: .2rem .7rem; border-radius: 1rem; background: var(--gold); color: #000; font-size: .85rem; font-weight: 700; pointer-events: none; }
+.report { min-height: 2.75rem; margin-top: 1rem; padding: 0 1rem; border: 0; background: none; color: var(--quiet); font-size: .9375rem; text-decoration: underline; text-underline-offset: .25em; }
 .game { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: center; border-radius: 1.25rem; }
 .cover { position: relative; display: block; aspect-ratio: 1; }
 .cover::before {
@@ -230,6 +233,12 @@ dialog::backdrop { background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1.25rem; }
 .actions a { text-decoration: none; }
 .actions .store { background: #fff; color: #000; }
+#feedback { width: min(30rem, calc(100vw - 2rem)); margin: auto; border-radius: 1.5rem; }
+#feedback form { padding: 1.75rem 1.5rem; }
+#feedback h2 { font-size: 1.5rem; font-weight: 800; letter-spacing: -.03em; }
+#feedback p { margin-top: .35rem; color: var(--quiet); }
+#feedback-status { min-height: 1.5em; }
+#feedback textarea { width: 100%; margin-top: 1rem; padding: .9rem 1rem; border: 0; border-radius: 1rem; background: var(--panel-up); color: inherit; font: inherit; resize: vertical; }
 .close { position: sticky; z-index: 2; float: right; top: 1rem; margin: 1rem 1rem -3.75rem 0; font-size: 1.4rem; line-height: 1; }
 
 @media (max-width: 48rem) {
