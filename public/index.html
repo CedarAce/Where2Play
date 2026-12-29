@@ -56,13 +56,15 @@
           aria-label="Search games" placeholder="Search a name, or describe a game">
       </label>
       <div class="tools">
-        <button class="chip" id="genre-toggle" type="button" aria-expanded="false" aria-controls="genres"><span>Genre</span><svg aria-hidden="true"><use href="#i-down"/></svg></button>
+        <button class="chip" id="filter-toggle" type="button" aria-expanded="false" aria-controls="filters"><span>Filters</span><svg aria-hidden="true"><use href="#i-down"/></svg></button>
         <button class="chip" id="sort" type="button"><svg aria-hidden="true"><use href="#i-sort"/></svg><span>Newest first</span></button>
         <button class="chip fav" id="favorites" type="button" aria-label="Favorites" aria-pressed="false"><svg aria-hidden="true"><use href="#i-star"/></svg><span class="word">Favorites</span><span id="favorite-count"></span></button>
         <button class="chip" id="surprise" type="button" aria-label="Surprise me" title="Open a random game"><svg aria-hidden="true"><use href="#i-dice"/></svg><span class="word">Surprise me</span></button>
       </div>
-      <div class="fold" id="genres"><div></div></div>
     </section>
+    <div class="fold" id="filters"><div>
+        <div class="sizes"><div id="sizes" role="group" aria-label="Size of game"></div></div>
+    </div></div>
 
     <div class="bar">
       <p id="count" role="status">Loading games</p>
@@ -76,6 +78,7 @@
   </main>
 
   <footer>
+    <p>AAA is an estimate: games from major publishers that have a lot of player ratings or a full launch price.</p>
     <p id="updated"></p>
     <p>US catalogs. Ubisoft+ shows the Classics list on PlayStation only. Game lists come from PlayStation, Xbox and Nintendo, with SEGA Genesis titles from <a href="https://en.wikipedia.org/wiki/Nintendo_Classics">Wikipedia</a> (CC BY-SA). Where2Play is unofficial and not affiliated with any of these companies.</p>
   </footer>

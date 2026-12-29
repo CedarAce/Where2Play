@@ -52,6 +52,12 @@ let shown = 0;
 let sort = 'new';
 let onlyFavorites = false;
 const genres = new Set();
+let size = 'all';
+const SIZES = {
+  all: ['All games', () => true],
+  aaa: ['AAA', g => g.aaa],
+  other: ['Everything else', g => !g.aaa],
+};
 const ticked = new Set([].concat(load(SUBSCRIPTIONS, [])).filter(id => id in FULL_NAME));
 // Titles are kept too, so a favorite can still be named after it leaves every service.
 const favorites = new Map(Object.entries(load(FAVORITES, {})));
@@ -192,14 +198,14 @@ function update() {
   const query = $('search').value;
   const searching = Boolean(query.trim());
   const pool = games.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g))
-    && (!genres.size || g.genres.some(name => genres.has(name))));
+    && SIZES[size][1](g) && (!genres.size || g.genres.some(name => genres.has(name))));
   results = searching ? searchGames(pool, query) : pool.toSorted(SORTS[sort][1]);
 
   $('sort').lastElementChild.textContent = searching ? 'Best match' : SORTS[sort][0];
   $('sort').title = 'Change the order';
   $('sort').disabled = searching;
   $('surprise').disabled = !results.length;
-  $('clear').hidden = !(ticked.size || genres.size || onlyFavorites || searching);
+  $('clear').hidden = !(ticked.size || genres.size || size !== 'all' || onlyFavorites || searching);
   const n = results.length;
   const noun = onlyFavorites ? 'favorite' : 'game';
   $('count').textContent = `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}${ticked.size && !onlyFavorites ? ' you can play' : ''}`;
@@ -228,7 +234,7 @@ function emptyText(query, searching) {
   if (onlyFavorites) return 'None of your favorites match these filters.';
   const elsewhere = searching && ticked.size ? searchGames(games, query).length : 0;
   if (elsewhere) return `Nothing in your subscriptions matches, but ${elsewhere} ${elsewhere === 1 ? 'game does' : 'games do'} on other services.`;
-  return searching ? 'No games match. Try fewer words, or a different name.' : 'No games match these filters. Try removing a genre.';
+  return searching ? 'No games match. Try fewer words, or a different name.' : 'No games match these filters. Try removing one.';
 }
 
 /** After a filter change, bring the start of the list back under the search bar. */
@@ -400,26 +406,41 @@ function buildServices() {
   paintServices();
 }
 
-function paintGenres() {
-  const names = [...genres];
-  $('genre-toggle').firstElementChild.textContent = names.length > 1 ? `${names.length} genres` : names[0] ?? 'Genre';
-  $('genre-toggle').classList.toggle('active', names.length > 0);
-  for (const chip of $('genres').querySelectorAll('.chip')) chip.setAttribute('aria-pressed', genres.has(chip.textContent));
+function paintFilters() {
+  const active = [];
+  if (size !== 'all') active.push(size === 'aaa' ? 'AAA' : 'Not AAA');
+  if (genres.size) active.push(genres.size > 1 ? `${genres.size} genres` : [...genres][0]);
+  $('filter-toggle').firstElementChild.textContent = active.join(', ') || 'Filters';
+  $('filter-toggle').classList.toggle('active', active.length > 0);
+  for (const chip of $('filters').querySelectorAll('.chip')) {
+    chip.setAttribute('aria-pressed', chip.dataset.size ? chip.dataset.size === size : genres.has(chip.textContent));
+  }
 }
 
-function buildGenres() {
-  const names = [...new Set(games.flatMap(g => g.genres))].sort();
-  $('genres').firstElementChild.append(...names.map(name => {
+function buildFilters() {
+  $('sizes').append(...Object.entries(SIZES).map(([key, [name]]) => {
     const chip = button('chip', '', name);
+    chip.dataset.size = key;
     chip.addEventListener('click', () => {
-      if (!genres.delete(name)) genres.add(name);
-      paintGenres();
+      size = key;
+      paintFilters();
       update();
       toResults();
     });
     return chip;
   }));
-  paintGenres();
+  const names = [...new Set(games.flatMap(g => g.genres))].sort();
+  $('filters').firstElementChild.append(...names.map(name => {
+    const chip = button('chip', '', name);
+    chip.addEventListener('click', () => {
+      if (!genres.delete(name)) genres.add(name);
+      paintFilters();
+      update();
+      toResults();
+    });
+    return chip;
+  }));
+  paintFilters();
 }
 
 function paintFavorites() {
@@ -433,8 +454,14 @@ function paintFavorites() {
 buildServices();
 paintFavorites();
 
-$('genre-toggle').addEventListener('click', () => {
-  $('genre-toggle').setAttribute('aria-expanded', $('genres').classList.toggle('open'));
+$('filter-toggle').addEventListener('click', () => {
+  // The panel sits at the top of the list. Bring it into view if the list is scrolled.
+  const top = $('filters').offsetTop - $('dock').offsetHeight;
+  const away = scrollY > top + 40;
+  const open = away || !$('filters').classList.contains('open');
+  $('filters').classList.toggle('open', open);
+  $('filter-toggle').setAttribute('aria-expanded', open);
+  if (away) scrollTo({ top, behavior: calm.matches ? 'auto' : 'smooth' });
 });
 $('sort').addEventListener('click', () => {
   const choices = Object.keys(SORTS).filter(key => key !== 'added' || games.some(g => g.added));
@@ -452,11 +479,12 @@ $('surprise').addEventListener('click', () => openDetails(results[Math.floor(Mat
 $('clear').addEventListener('click', () => {
   ticked.clear();
   genres.clear();
+  size = 'all';
   onlyFavorites = false;
   $('search').value = '';
   save(SUBSCRIPTIONS, []);
   paintServices();
-  paintGenres();
+  paintFilters();
   paintFavorites();
   update();
   updateWall();
@@ -484,7 +512,7 @@ try {
   games = data.games;
   const date = new Date(`${data.updated}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'long' });
   $('updated').textContent = `Checked daily. Lists last changed ${date}.`;
-  buildGenres();
+  buildFilters();
   paintFavorites();
   update();
   updateWall();

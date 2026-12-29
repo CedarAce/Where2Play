@@ -7,6 +7,7 @@ Tick the gaming subscriptions you have and see every game you can play: PlayStat
 - `npm run update` refreshes `public/data/games.json` from free public sources. No API keys.
 - GitHub Actions runs that every day and commits any changes.
 - Screenshots live in `public/data/shots/` and load when a game is opened. Each PlayStation Store page is read once, then remembered.
+- `scripts/aaa.mjs` estimates which games are AAA from publisher, ratings and price, with a short list of corrections by series.
 - Subscriptions and favorites are saved in the visitor's browser. There are no accounts.
 - If a source breaks or suddenly shrinks, its last good list (`data/last-good.json`) is kept and the job is marked as failed.
 

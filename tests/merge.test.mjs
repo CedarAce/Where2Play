@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanTitle, titleKey, mapGenres, guard, markAdded, mergeGames } from '../scripts/merge.mjs';
+import { isAAA, looksAAA } from '../scripts/aaa.mjs';
 import { parseStorePage } from '../scripts/sources.mjs';
 
 test('cleanTitle removes platform and storefront noise', () => {
@@ -109,6 +110,26 @@ test('markAdded dates only new games, and nothing on the first run', () => {
 test('parseStorePage reads screenshots and text', () => {
   const page = '{"role":"SCREENSHOT","type":"IMAGE","url":"https://x/1.jpg"},{"role":"SCREENSHOT","type":"IMAGE","url":"https://x/1.jpg"},'
     + '{"type":"LEGAL","value":"no"},{"type":"LONG","value":"Say \\"hi\\"<br/>Tom &amp; Co"}';
-  assert.deepEqual(parseStorePage(page), { shots: ['https://x/1.jpg'], about: 'Say "hi" Tom & Co' });
-  assert.deepEqual(parseStorePage('<html>'), { shots: [] });
+  const shop = '{"publisherName":"Sony","totalRatingsCount":1234,"basePrice":"$69.99"}';
+  assert.deepEqual(parseStorePage(page + shop),
+    { shots: ['https://x/1.jpg'], about: 'Say "hi" Tom & Co', publisher: 'Sony', ratings: 1234, price: 69.99 });
+  assert.deepEqual(parseStorePage('<html>'), { shots: [], publisher: '', ratings: 0, price: 0 });
+});
+
+test('looksAAA needs a major publisher and either many ratings or a full price', () => {
+  assert.equal(looksAAA({ publisher: 'Sony Interactive Entertainment', ratings: 50, price: 69.99 }), true);
+  assert.equal(looksAAA({ publisher: 'Bethesda Softworks', ratings: 137905, price: 19.99 }), true);
+  assert.equal(looksAAA({ publisher: 'Electronic Arts', ratings: 900, price: 19.99 }), false);
+  assert.equal(looksAAA({ publisher: 'Team Cherry', ratings: 19368, price: 19.99 }), false);
+  assert.equal(looksAAA({}), false);
+});
+
+test('isAAA corrects known series both ways', () => {
+  assert.equal(isAAA('Mass Effect 2 (2010 Edition)', false), true);
+  assert.equal(isAAA('Assassin’s Creed Brotherhood', false), true);
+  assert.equal(isAAA('Assassin’s Creed Chronicles: China', false), false);
+  assert.equal(isAAA('Microsoft Solitaire Collection', true), false);
+  assert.equal(isAAA('Microsoft Flight Simulator 2024', true), true);
+  assert.equal(isAAA('Prey: Mooncrash (Add-On)', true), false);
+  assert.equal(isAAA('Some New Game', true), true);
 });

@@ -44,7 +44,13 @@ export function parseStorePage(html) {
   const shots = [...new Set([...html.matchAll(/"role":"SCREENSHOT","type":"IMAGE","url":"([^"]+)"/g)].map(m => m[1]))];
   const raw = html.match(/"type":"LONG",(?:"subType":"\w+",)?"value":("(?:[^"\\]|\\.)*")/)?.[1];
   const about = raw && decode(JSON.parse(raw).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-  return { shots: shots.slice(0, MAX_SHOTS), ...(about && { about: shorten(about) }) };
+  return {
+    shots: shots.slice(0, MAX_SHOTS),
+    ...(about && { about: shorten(about) }),
+    publisher: html.match(/"publisherName":"([^"]*)"/)?.[1] ?? '',
+    ratings: Number(html.match(/"totalRatingsCount":(\d+)/)?.[1] ?? 0),
+    price: Number(html.match(/"basePrice":"\$([\d.]+)"/)?.[1] ?? 0),
+  };
 }
 
 /**
@@ -57,10 +63,10 @@ export async function addStorePages(games, known) {
   const pages = new Map();
   for (const g of games) {
     const old = known.get(g.id);
-    if (old?.shots) Object.assign(g, { shots: old.shots, ...(old.about && { about: old.about }) });
-    // Two games on one page are editions of the same game. Three or more are a
-    // collection, where the screenshots could belong to any of them.
-    else if (g.link && sharing[g.link].size < 3) pages.set(g.link, [...(pages.get(g.link) ?? []), g]);
+    if (old?.publisher !== undefined) {
+      const { shots, about, publisher, ratings, price } = old;
+      Object.assign(g, { shots, ...(about && { about }), publisher, ratings, price });
+    } else if (g.link) pages.set(g.link, [...(pages.get(g.link) ?? []), g]);
   }
   const queue = [...pages];
   let failed = 0;
@@ -68,6 +74,9 @@ export async function addStorePages(games, known) {
     for (let job; (job = queue.shift());) {
       try {
         const extra = parseStorePage(await get(job[0], 'text'));
+        // Two games on one page are editions of the same game. Three or more are a
+        // collection, where the screenshots could belong to any of them.
+        if (sharing[job[0]].size > 2) { extra.shots = []; delete extra.about; }
         for (const g of job[1]) Object.assign(g, extra);
       } catch { failed++; } // tried again on the next run
     }
@@ -113,7 +122,10 @@ async function xboxDetails(ids) {
           shots: [...shots.values()].slice(0, MAX_SHOTS),
           released: validDate(p.MarketProperties[0]?.OriginalReleaseDate),
           link: `https://www.xbox.com/en-US/games/store/${slug}/${p.ProductId}`,
-          publisher: l.PublisherName ?? '',
+          publisher: (l.PublisherName ?? '').trim(),
+          ratings: p.MarketProperties[0]?.UsageData?.find(u => u.AggregateTimeSpan === 'AllTime')?.RatingCount ?? 0,
+          price: Math.max(0, ...p.DisplaySkuAvailabilities.flatMap(s =>
+            s.Availabilities.map(a => a.OrderManagementData?.Price?.MSRP ?? 0))),
         });
       }
     }
@@ -152,8 +164,7 @@ export async function xbox() {
   return Object.fromEntries(Object.entries(lists).map(([sub, members]) => [
     sub,
     [...members].filter(([id]) => details.has(id)).map(([id, platforms]) => {
-      const { publisher, ...game } = details.get(id);
-      return { ...game, platforms };
+      return { ...details.get(id), platforms };
     }),
   ]));
 }

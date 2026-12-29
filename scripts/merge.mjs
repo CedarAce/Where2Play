@@ -1,4 +1,5 @@
 // Turns raw per-service lists into one list of game cards.
+import { isAAA, looksAAA } from './aaa.mjs';
 
 const PLATFORM_WORD = String.raw`(?:PS ?[1-5]|PlayStation ?[1-5]|PC|Windows(?: 10| 11)?|Win10|Xbox One|Xbox Series X ?[|&] ?S)`;
 const PLATFORM_LIST = `${PLATFORM_WORD}(?:\\s*(?:&|\\+|and|/|,)\\s*${PLATFORM_WORD})*`;
@@ -83,6 +84,7 @@ export function mergeGames(sources) {
       card.image ??= entry.image;
       card.description ||= entry.description;
       card.about ||= entry.about;
+      card.aaa ||= looksAAA(entry);
       if (!card.shots?.length) card.shots = entry.shots;
       card.system ??= entry.system;
       if (entry.released && (!card.released || entry.released < card.released)) card.released = entry.released;
@@ -96,6 +98,7 @@ export function mergeGames(sources) {
   for (const card of cards.values()) {
     card.description ||= card.about; // Xbox descriptions are written to be short, so they go first
     delete card.about;
+    card.aaa = (!card.system && isAAA(card.title, card.aaa)) || undefined;
   }
   return [...cards.values()].sort((a, b) => a.title.localeCompare(b.title, 'en') || (a.system ?? '').localeCompare(b.system ?? ''));
 }

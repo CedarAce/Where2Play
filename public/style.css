@@ -69,7 +69,8 @@ header { display: flex; justify-content: center; padding: 1.25rem var(--gutter) 
 .ps { --on: #0070d1; }
 .xbox { --on: #107c10; }
 .switch { --on: #e60012; }
-.ea, .ubisoft { --on: #fff; --on-text: #000; }
+.ea { --on: #ff6b35; --on-text: #000; }
+.ubisoft { --on: #7a3ff0; }
 
 .services { display: grid; grid-template-columns: repeat(5, 1fr); gap: .75rem; max-width: 50rem; margin: 0 auto; }
 .service {
@@ -105,7 +106,11 @@ header { display: flex; justify-content: center; padding: 1.25rem var(--gutter) 
 .chip.active { box-shadow: inset 0 0 0 .125rem #fff; }
 .chip:disabled { opacity: .5; cursor: default; }
 .chip.fav { --on: var(--gold); }
-#genres > div { max-width: 56rem; margin: 0 auto; }
+#filters > div { max-width: 56rem; margin: 0 auto; }
+.sizes { display: flex; flex: 0 0 100%; justify-content: center; margin-bottom: .25rem; }
+.sizes > div { display: flex; padding: .25rem; border-radius: 1.65rem; background: var(--panel); }
+.sizes .chip:not([aria-pressed=true]) { background: none; }
+.sizes .chip:not([aria-pressed=true]):hover { background: var(--panel-up); }
 #tiers .chip { height: 3.25rem; padding: 0 1.4rem; border-radius: 1.65rem; }
 #tiers .chip:is(.ps, .xbox, .switch) { --chip-text: #fff; }
 #tiers .chip[aria-pressed=true] small { opacity: 1; }
@@ -220,7 +225,7 @@ dialog::backdrop { background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); }
   .service { grid-column: span 2; height: 6.75rem; border-radius: 1.25rem; }
   .service:nth-child(n + 4) { grid-column: span 3; }
   .tools { gap: .4rem; }
-  .tools .chip { padding: 0 .9rem; }
+  .tools .chip { padding: 0 .75rem; gap: .35rem; font-size: .9375rem; }
   .tools .word { display: none; }
   .gallery + .sheet .cover { width: 5.5rem; margin-top: -1.25rem; }
   .search input { font-size: 1rem; }
