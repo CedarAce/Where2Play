@@ -1,4 +1,4 @@
-import { searchGames, foundElsewhere } from './search.js';
+import { searchGames, foundElsewhere, normalise } from './search.js';
 import { shardOf } from './shard.js';
 import { track } from './track.js';
 
@@ -53,6 +53,8 @@ let shown = 0;
 let sort = 'new';
 let onlyFavorites = false;
 let onlyNew = false;
+let asked = null; // the last AI search: { query, picks: Map(game id -> reason), or problem }
+let asking = '';
 let found = 'search'; // how the last search went: search, elsewhere or nothing
 let similarFor = ''; // the search for which the visitor asked to see similar games
 const genres = new Set();
@@ -154,6 +156,8 @@ function card(game) {
   const icons = platformIcons(playableOn(game));
   if (game.system) icons.append(game.system);
   const open = button('game', '', cover(game), el('span', 'title', game.title), icons);
+  const why = asked?.picks?.get(game.id);
+  if (why) open.append(el('span', 'where', why));
   if (!isMine(game) && !onlyFavorites) open.append(el('span', 'where', whereToPlay(game)));
   open.addEventListener('click', () => openDetails(game));
   const item = el('li', '', open, starButton(game, 'star'));
@@ -216,6 +220,9 @@ function update() {
   paintQuick(all, searching);
   const pool = onlyNew ? all.filter(isNew) : all;
   results = searching ? searchGames(pool, query) : pool.toSorted(SORTS[sort][1]);
+  const answer = searching && !onlyFavorites && asked?.query === query.trim() ? asked : null;
+  if (!answer) asked = null;
+  if (answer?.picks) return showAnswer(answer);
   const similar = results.length;
   const elsewhere = searching && ticked.size && !onlyFavorites && similarFor !== query
     ? foundElsewhere(pool, filtered.filter(g => !isMine(g)), query) : [];
@@ -254,11 +261,74 @@ function update() {
     }
   }
 
+  // Offer the AI for descriptions, not for names that are already found.
+  const words = query.trim().split(/\s+/).length;
+  $('ask').hidden = !searching || onlyFavorites || Boolean(answer) || Boolean(elsewhere.length) || words < 2 || named(query);
+  $('ask').disabled = Boolean(asking);
+  $('ask').textContent = asking ? 'Looking for games' : 'Ask AI to find games like this';
+  if (answer?.problem) {
+    $('note').hidden = false;
+    $('note').textContent = answer.problem;
+  }
+
   $('empty').hidden = n > 0;
   if (!n) $('empty').textContent = emptyText(query, searching);
   shown = 0;
   $('grid').replaceChildren();
   showMore();
+}
+
+/** Whether the search is simply the name of a game, or the start of one. */
+const named = query => {
+  const text = normalise(query);
+  return games.some(g => normalise(g.title).startsWith(text));
+};
+
+/** Shows what the AI picked: games the visitor has first, then the rest. */
+function showAnswer({ picks }) {
+  const all = [...picks.keys()].map(id => games.find(g => g.id === id)).filter(Boolean);
+  const mine = all.filter(isMine);
+  results = [...mine, ...all.filter(g => !isMine(g))];
+  const others = results.length - mine.length;
+  $('count').textContent = !results.length ? 'Nothing quite like that'
+    : !ticked.size ? `${results.length} ${results.length === 1 ? 'game' : 'games'} like that`
+      : mine.length ? `${mine.length} you can play` : 'Not in your subscriptions';
+  $('note').hidden = !(ticked.size && others);
+  $('note').textContent = mine.length ? `Then ${others} more on other services.` : `Found ${others} on other services.`;
+  $('ask').hidden = true;
+  $('recent').hidden = true;
+  $('clear').hidden = false;
+  $('sort').disabled = true;
+  $('sort').lastElementChild.textContent = 'Best match';
+  $('surprise').disabled = !results.length;
+  $('empty').hidden = results.length > 0;
+  $('empty').textContent = 'Try describing it another way.';
+  shown = 0;
+  $('grid').replaceChildren();
+  showMore();
+}
+
+async function ask() {
+  const query = $('search').value.trim();
+  if (asking || !query) return;
+  asking = query;
+  update();
+  $('count').textContent = 'Looking for games';
+  let answer;
+  try {
+    const res = await fetch('/api/describe', { method: 'POST', body: JSON.stringify({ text: query }) });
+    if (res.status === 429) answer = { problem: 'The AI search is busy. Try again in a minute. These are the closest word matches.' };
+    else if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    else answer = { picks: new Map((await res.json()).picks.map(p => [p.id, p.why])) };
+  } catch (err) {
+    console.error(err);
+    answer = { problem: 'The AI search did not answer. These are the closest word matches.' };
+  }
+  asking = '';
+  asked = { query, ...answer };
+  track('asked', query.toLowerCase().replace(/[^\p{L}\p{N} .:&'-]/gu, '').slice(0, 40));
+  update(); // shows the answer only if the search has not changed since
+  toResults(true);
 }
 
 /** A small button under the count. It only shows when something is new. */
@@ -565,6 +635,14 @@ $('recent').addEventListener('click', () => {
   onlyNew = !onlyNew;
   if (onlyNew) track('action', 'recent');
   update();
+});
+$('ask').addEventListener('click', ask);
+$('search').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  clearTimeout(typing);
+  update();
+  if (!$('ask').hidden) ask();
+  $('search').blur(); // puts the phone keyboard away
 });
 $('surprise').addEventListener('click', () => {
   track('action', 'surprise');

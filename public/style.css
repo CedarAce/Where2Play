@@ -149,6 +149,9 @@ h1 {
 #note button { padding: .25rem; border: 0; background: none; text-decoration: underline; text-underline-offset: .2em; }
 #clear:hover { color: var(--text); }
 
+#ask { background: var(--gold); color: #000; font-weight: 650; }
+#ask:hover { background: #ffe14d; }
+
 /* Games */
 .grid {
   list-style: none; padding: 0 var(--gutter); max-width: 100rem; margin: 0 auto;

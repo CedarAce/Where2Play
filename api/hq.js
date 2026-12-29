@@ -90,6 +90,7 @@ export function page(days, { visitors, visits, counts }, feedback = []) {
   ${list('Searches', counts.search, { hint: 'Found in their subscriptions, or in the full list' })}
   ${list('Wanted, but not in their subscriptions', counts.elsewhere)}
   ${list('Searches that found nothing', counts.nothing)}
+  ${list('Asked the AI', counts.asked)}
   ${list('Store clicks', counts.store)}
   ${list('Buttons used', counts.action)}
   ${list('Genres picked', counts.genre)}
