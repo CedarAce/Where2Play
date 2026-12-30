@@ -24,6 +24,7 @@ const WALL = 13;
 const PLATFORM = { ps: 'PlayStation', xbox: 'Xbox', pc: 'PC', switch: 'Nintendo Switch' };
 const STORE = { ps: 'View on PlayStation Store', ms: 'View on Xbox store', nin: 'View on Nintendo' };
 const PAGE = 60;
+const FEEDBACK = false; // turn on once the Upstash store is connected, or messages cannot be saved
 const SUBSCRIPTIONS = 'where2play.subscriptions';
 const FAVORITES = 'where2play.favorites';
 const NEW_FOR = 14 * 864e5; // how long a game counts as new, in ms
@@ -365,9 +366,11 @@ function showDetails(game) {
     el('ul', 'included', ...Object.keys(FULL_NAME).filter(id => game.subs[id])
       .map(id => el('li', '', FULL_NAME[id], platformIcons(game.subs[id])))),
     el('div', 'actions', ...Object.entries(game.links).map(([store, url]) => link('chip store', STORE[store], url, ['store', store]))));
-  const report = button('report', '', 'Report a mistake');
-  report.addEventListener('click', () => openFeedback(game));
-  sheet.append(report);
+  if (FEEDBACK) {
+    const report = button('report', '', 'Report a mistake');
+    report.addEventListener('click', () => openFeedback(game));
+    sheet.append(report);
+  }
   dialog.replaceChildren(close, ...(game.shots ? [gallery(game)] : []), sheet);
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -396,6 +399,7 @@ function openFeedback(game) {
   $('feedback').showModal();
   $('feedback-text').focus();
 }
+$('feedback-open').parentElement.hidden = !FEEDBACK;
 $('feedback-open').addEventListener('click', () => openFeedback(null));
 $('feedback-close').addEventListener('click', () => $('feedback').close());
 $('feedback').addEventListener('submit', async e => {
