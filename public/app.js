@@ -53,6 +53,7 @@ let onlyFavorites = false;
 let found = 'search'; // how the last search went: search, elsewhere or nothing
 let similarFor = ''; // the search for which the visitor asked to see similar games
 const genres = new Set();
+let friends = false; // only games for two or more people
 let size = 'all';
 const SIZES = {
   all: ['All games', () => true],
@@ -217,7 +218,7 @@ const SORTS = {
 function update() {
   const query = $('search').value;
   const searching = Boolean(query.trim());
-  const filtered = games.filter(g => SIZES[size][1](g) && (!genres.size || g.genres.some(name => genres.has(name))));
+  const filtered = games.filter(g => SIZES[size][1](g) && (!friends || g.players?.couch || g.players?.online) && (!genres.size || g.genres.some(name => genres.has(name))));
   const pool = filtered.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g)));
   results = searching ? searchGames(pool, query) : pool.toSorted(SORTS[sort][1]);
   const similar = results.length;
@@ -229,7 +230,7 @@ function update() {
   $('sort').title = 'Change the order';
   $('sort').disabled = searching;
   $('surprise').disabled = !results.length;
-  $('clear').hidden = !(ticked.size || genres.size || size !== 'all' || onlyFavorites || searching);
+  $('clear').hidden = !(ticked.size || genres.size || friends || size !== 'all' || onlyFavorites || searching);
   const n = results.length;
   found = elsewhere.length ? 'elsewhere' : n ? 'search' : 'nothing';
   const noun = onlyFavorites ? 'favorite' : 'game';
@@ -368,7 +369,8 @@ function showDetails(game) {
   const facts = [game.system, game.released?.slice(0, 4), game.genres.join(', ')].filter(Boolean).join(', ');
   const trailer = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${game.title} ${game.system ? `${game.system} gameplay` : 'game trailer'}`)}`;
   const sheet = el('div', 'sheet', cover(game), heading, el('p', 'facts', facts),
-    ...(game.score ? [el('p', 'facts', `Critic score ${game.score} (${game.metacritic ? 'Metacritic' : 'OpenCritic'})`)] : []),
+    ...[playersText(game.players), hoursText(game), game.score && `Critic score ${game.score} (${game.metacritic ? 'Metacritic' : 'OpenCritic'})`]
+      .filter(Boolean).map(text => el('p', 'facts', text)),
     el('div', 'actions', starButton(game, 'chip fav', el('span')), link('chip', game.system ? 'Watch gameplay' : 'Watch trailer', trailer, ['action', 'trailer']), shareButton(game)));
   if (game.description) sheet.append(el('p', 'about', game.description));
   sheet.append(
@@ -510,13 +512,27 @@ function buildServices() {
 function paintFilters() {
   const active = [];
   if (size !== 'all') active.push(size === 'aaa' ? 'AAA' : 'Not AAA');
+  if (friends) active.push('Friends');
   if (genres.size) active.push(genres.size > 1 ? `${genres.size} genres` : [...genres][0]);
-  $('filter-toggle').firstElementChild.textContent = active.join(', ') || 'Filters';
+  $('filter-toggle').firstElementChild.textContent = (active.length > 2 ? `${active.length} filters` : active.join(', ')) || 'Filters';
   $('filter-toggle').classList.toggle('active', active.length > 0);
   for (const chip of $('filters').querySelectorAll('.chip')) {
-    chip.setAttribute('aria-pressed', chip.dataset.size ? chip.dataset.size === size : genres.has(chip.textContent));
+    chip.setAttribute('aria-pressed', chip.dataset.size ? chip.dataset.size === size : chip.id === 'friends' ? friends : genres.has(chip.textContent));
   }
 }
+
+/** Such as "Up to 4 in the same room, up to 8 online". */
+function playersText({ solo, couch, online } = {}) {
+  // Above these, stores mean linked consoles or a whole server, so the number says little.
+  if (couch > 8) couch = true;
+  if (online > 100) online = true;
+  if (!couch && !online) return solo ? 'Single-player' : '';
+  const ways = [couch && (Number(couch) > 1 ? `up to ${couch} in the same room` : 'same-room multiplayer'),
+    online && (Number(online) > 1 ? `up to ${online} online` : 'online multiplayer')].filter(Boolean).join(', ');
+  return ways[0].toUpperCase() + ways.slice(1);
+}
+
+const hoursText = ({ hours }) => (hours ? `About ${hours} ${hours === 1 ? 'hour' : 'hours'} to finish` : '');
 
 function buildFilters() {
   $('sizes').append(...Object.entries(SIZES).map(([key, [name]]) => {
@@ -531,6 +547,17 @@ function buildFilters() {
     });
     return chip;
   }));
+  const together = button('chip', '', 'With friends');
+  together.id = 'friends';
+  together.title = 'Games for two or more people, in the same room or online';
+  together.addEventListener('click', () => {
+    friends = !friends;
+    if (friends) track('action', 'friends');
+    paintFilters();
+    update();
+    toResults();
+  });
+  $('filters').firstElementChild.append(together);
   const names = [...new Set(games.flatMap(g => g.genres))].sort();
   $('filters').firstElementChild.append(...names.map(name => {
     const chip = button('chip', '', name);
@@ -588,6 +615,7 @@ $('surprise').addEventListener('click', () => {
 $('clear').addEventListener('click', () => {
   ticked.clear();
   genres.clear();
+  friends = false;
   size = 'all';
   onlyFavorites = false;
   $('search').value = '';

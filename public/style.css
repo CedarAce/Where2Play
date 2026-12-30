@@ -291,3 +291,6 @@ dialog::backdrop { background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); }
 @media (max-width: 22rem) { .tools { gap: .2rem; } .tools .chip { padding: 0 .4rem; font-size: .8125rem; } .tools .chip svg { width: 1rem; } }
 @media (max-width: 22rem) { .service, #tiers .chip { font-size: .8125rem; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, dialog, .ring { transition: none !important; animation: none !important; } }
+@media (max-width: 27rem) { #filter-toggle > :first-child { max-width: 4rem; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 24rem) { #filter-toggle > :first-child { max-width: 3.3rem; } }
+@media (max-width: 22rem) { .sizes .chip { padding: 0 .7rem; font-size: .875rem; } }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanTitle, gameKey, titleKey, mapGenres, guard, keepReleased, markAdded, mergeGames } from '../scripts/merge.mjs';
 import { isAAA, looksAAA } from '../scripts/aaa.mjs';
-import { parseStorePage } from '../scripts/sources.mjs';
+import { parseStorePage, xboxPlayers } from '../scripts/sources.mjs';
 
 test('cleanTitle removes platform and storefront noise', () => {
   assert.equal(cleanTitle('A Little to the Left PS4 & PS5'), 'A Little to the Left');
@@ -150,8 +150,20 @@ test('parseStorePage reads screenshots and text', () => {
     + '{"type":"LEGAL","value":"no"},{"type":"LONG","value":"Say \\"hi\\"<br/>Tom &amp; Co"}';
   const shop = '{"publisherName":"Sony","totalRatingsCount":1234,"basePrice":"$69.99"}';
   assert.deepEqual(parseStorePage(page + shop),
-    { shots: ['https://x/1.jpg'], about: 'Say "hi" Tom & Co', publisher: 'Sony', ratings: 1234, price: 69.99 });
-  assert.deepEqual(parseStorePage('<html>'), { shots: [], publisher: '', ratings: 0, price: 0 });
+    { shots: ['https://x/1.jpg'], about: 'Say "hi" Tom & Co', publisher: 'Sony', ratings: 1234, price: 69.99, players: {} });
+  assert.deepEqual(parseStorePage('<html>'), { shots: [], publisher: '', ratings: 0, price: 0, players: {} });
+});
+
+test('player counts are read from both stores and joined on one card', () => {
+  const page = '{"type":"NO_OF_PLAYERS","value":"2"},{"type":"NO_OF_NETWORK_PLAYERS_PS_PLUS","value":"8"}';
+  assert.deepEqual(parseStorePage(page).players, { solo: true, couch: 2, online: 8 });
+  assert.deepEqual(parseStorePage('{"type":"NO_OF_PLAYERS","value":"1"},{"type":"NO_OF_NETWORK_PLAYERS","value":"1"}').players, { solo: true });
+  const xbox = xboxPlayers([{ Name: 'SinglePlayer' }, { Name: 'XblLocalCoop', Minimum: 2, Maximum: 4 }, { Name: 'XblCrossPlatformMultiPlayer' }]);
+  assert.deepEqual(xbox, { solo: true, couch: 4, online: true });
+  assert.deepEqual(xboxPlayers(), {});
+  const base = { title: 'Game', genres: [], platforms: ['ps'] };
+  const [card] = mergeGames({ 'ps-extra': [{ ...base, id: 'ps:1', players: { solo: true, couch: 2, online: 8 } }], 'gp-pc': [{ ...base, id: 'ms:1', players: xbox }] });
+  assert.deepEqual(card.players, { solo: 1, couch: 4, online: 8 });
 });
 
 test('looksAAA needs a major publisher and either many ratings or a full price', () => {

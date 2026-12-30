@@ -79,6 +79,7 @@ export function setScores(games, previous, fresh) {
   const before = new Map((previous ?? []).map(g => [g.id, g]));
   for (const g of games) {
     const old = before.get(g.id);
+    if (old?.hours) g.hours = old.hours;
     if (fresh.has(g.id)) g.score = fresh.get(g.id);
     else if (old?.score) {
       g.score = old.score;

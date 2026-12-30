@@ -39,6 +39,30 @@ export async function playstation(list) {
   }));
 }
 
+/**
+ * How a game can be played: { solo, couch, online }. The last two hold the most players,
+ * or `true` when the store does not give a number. Empty when the store says nothing.
+ */
+const playersOf = (solo, couch, online) => ({
+  ...(solo && { solo: true }), ...((couch === true || couch > 1) && { couch }), ...((online === true || online > 1) && { online }),
+});
+
+function psPlayers(html) {
+  const most = kind => Math.max(0, ...[...html.matchAll(new RegExp(`"type":"${kind}","value":"(\\d+)"`, 'g'))].map(m => Number(m[1])));
+  const room = most('NO_OF_PLAYERS');
+  return playersOf(room > 0, room, most('NO_OF_NETWORK_PLAYERS(?:_PS_PLUS)?'));
+}
+
+export function xboxPlayers(attributes = []) {
+  const most = pattern => {
+    const found = attributes.filter(a => pattern.test(a.Name));
+    return Math.max(0, ...found.map(a => a.Maximum ?? 0)) || found.length > 0;
+  };
+  return playersOf(attributes.some(a => a.Name === 'SinglePlayer'),
+    most(/^(XblLocal(Coop|MultiPlayer)|CoopSupportLocal|LocalMultiplayer|SharedSplitScreen)$/),
+    most(/^(XblOnline(Coop|MultiPlayer)|XblCrossPlatform(Coop|MultiPlayer)|CoopSupportOnline|OnlineMultiplayerWithGold|CrossPlatform(MultiPlayer|CoOp))$/));
+}
+
 /** Reads the screenshots and description out of a PlayStation Store page. */
 export function parseStorePage(html) {
   const shots = [...new Set([...html.matchAll(/"role":"SCREENSHOT","type":"IMAGE","url":"([^"]+)"/g)].map(m => m[1]))];
@@ -50,6 +74,7 @@ export function parseStorePage(html) {
     publisher: html.match(/"publisherName":"([^"]*)"/)?.[1] ?? '',
     ratings: Number(html.match(/"totalRatingsCount":(\d+)/)?.[1] ?? 0),
     price: Number(html.match(/"basePrice":"\$([\d.]+)"/)?.[1] ?? 0),
+    players: psPlayers(html),
   };
 }
 
@@ -64,9 +89,10 @@ export async function addStorePages(games, known) {
   for (const g of games) {
     const old = known.get(g.id);
     if (old?.publisher !== undefined) {
-      const { shots, about, publisher, ratings, price } = old;
-      Object.assign(g, { shots, ...(about && { about }), publisher, ratings, price });
-    } else if (g.link) pages.set(g.link, [...(pages.get(g.link) ?? []), g]);
+      const { shots, about, publisher, ratings, price, players } = old;
+      Object.assign(g, { shots, ...(about && { about }), publisher, ratings, price, ...(players && { players }) });
+    }
+    if (g.link && (old?.publisher === undefined || !old.players)) pages.set(g.link, [...(pages.get(g.link) ?? []), g]);
   }
   const queue = [...pages];
   let failed = 0;
@@ -74,6 +100,8 @@ export async function addStorePages(games, known) {
     for (let job; (job = queue.shift());) {
       try {
         const extra = parseStorePage(await get(job[0], 'text'));
+        // Sony sometimes sends a page with nothing on it. Keep what we had and try again next run.
+        if (!extra.publisher && job[1].some(g => g.publisher)) throw new Error('blank page');
         // Two games on one page are editions of the same game. Three or more are a
         // collection, where the screenshots could belong to any of them.
         if (sharing[job[0]].size > 2) { extra.shots = []; delete extra.about; }
@@ -124,6 +152,7 @@ async function xboxDetails(ids) {
           link: `https://www.xbox.com/en-US/games/store/${slug}/${p.ProductId}`,
           publisher: (l.PublisherName ?? '').trim(),
           ratings: p.MarketProperties[0]?.UsageData?.find(u => u.AggregateTimeSpan === 'AllTime')?.RatingCount ?? 0,
+          players: xboxPlayers(p.Properties.Attributes ?? undefined),
           price: Math.max(0, ...p.DisplaySkuAvailabilities.flatMap(s =>
             s.Availabilities.map(a => a.OrderManagementData?.Price?.MSRP ?? 0))),
         });
