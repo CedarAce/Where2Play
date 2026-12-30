@@ -1,5 +1,6 @@
 // Turns raw per-service lists into one list of game cards.
 import { isAAA, looksAAA } from './aaa.mjs';
+import { servicesOf } from '../public/services.js';
 
 const PLATFORM_WORD = String.raw`(?:PS ?[1-5]|PlayStation ?[1-5]|PC|Windows(?: 10| 11)?|Win10|Xbox One|Xbox Series X ?[|&] ?S)`;
 const PLATFORM_LIST = `${PLATFORM_WORD}(?:\\s*(?:&|\\+|and|/|,)\\s*${PLATFORM_WORD})*`;
@@ -106,12 +107,47 @@ export function mergeGames(sources) {
   return [...cards.values()].sort((a, b) => a.title.localeCompare(b.title, 'en') || (a.system ?? '').localeCompare(b.system ?? ''));
 }
 
-/** Dates games that were not in the previous list. The first run has nothing to compare with. */
-export function markAdded(games, previous, today) {
-  const before = new Map((previous ?? []).filter(g => g.id).map(g => [g.id, g]));
-  if (!before.size) return;
+/** Keeps the earliest release date seen. Stores move the date when they list a game again. */
+export function keepReleased(games, previous) {
+  const before = new Map((previous ?? []).map(g => [g.id, g.released]));
   for (const g of games) {
-    const added = before.has(g.id) ? before.get(g.id).added : today;
-    if (added) g.added = added;
+    const old = before.get(g.id);
+    if (old && !(g.released <= old)) g.released = old;
   }
+}
+
+const REMEMBER = 14 * 864e5; // a game that drops off a list for less than this was a glitch, in ms
+
+/** The product part of a store link, which stays the same when a game is renamed. */
+const productKeys = game => Object.entries(game.links ?? {}).filter(([store]) => store !== 'nin')
+  .map(([store, link]) => `${store}:${link.split('/').pop()}`);
+
+/**
+ * Sets `added` to the day each game joined each service, such as { ps: '2026-12-15' }.
+ * Dates carry over from the previous list, and a game that is new on a service gets today.
+ * Games whose date is unknown stay undated. Returns the games that recently left, to pass in next time.
+ */
+export function markAdded(games, previous, today, left = {}) {
+  const before = new Map((previous ?? []).filter(g => g.id).map(g => [g.id, g]));
+  if (!before.size) return left;
+  const renamed = new Map([...before.values()].flatMap(g => productKeys(g).map(key => [key, g])));
+  const now = new Map(games.map(g => [g.id, g]));
+  for (const g of games) {
+    const old = before.get(g.id) ?? productKeys(g).map(key => renamed.get(key)).find(o => o && !now.has(o.id));
+    const added = {};
+    for (const service of servicesOf(g)) {
+      const known = old && servicesOf(old).includes(service);
+      const date = known ? old.added?.[service] : left[g.id]?.[service] ? left[g.id][service].added : today;
+      if (date) added[service] = date;
+    }
+    if (Object.keys(added).length) g.added = added;
+  }
+  const gone = {};
+  const keep = (id, service, entry) => {
+    if (now.has(id) && servicesOf(now.get(id)).includes(service)) return;
+    if (Date.parse(today) - Date.parse(entry.on) < REMEMBER) (gone[id] ??= {})[service] = entry;
+  };
+  for (const [id, services] of Object.entries(left)) for (const [s, entry] of Object.entries(services)) keep(id, s, entry);
+  for (const g of before.values()) for (const s of servicesOf(g)) keep(g.id, s, { added: g.added?.[s], on: today });
+  return gone;
 }

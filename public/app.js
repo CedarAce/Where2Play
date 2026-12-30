@@ -1,5 +1,6 @@
 import { searchGames, foundElsewhere } from './search.js';
 import { shardOf } from './shard.js';
+import { serviceOf } from './services.js';
 import { track } from './track.js';
 
 // Each service has one plan at a time. `start` is the plan the first tap picks: the one with every game.
@@ -48,7 +49,7 @@ const save = (key, value) => {
 let games = [];
 let results = [];
 let shown = 0;
-let sort = 'new';
+let sort = 'added';
 let onlyFavorites = false;
 let found = 'search'; // how the last search went: search, elsewhere or nothing
 let similarFor = ''; // the search for which the visitor asked to see similar games
@@ -139,7 +140,16 @@ function starButton(game, className, ...children) {
   return node;
 }
 
-const isNew = game => game.added && Date.now() - Date.parse(game.added) < NEW_FOR;
+/** The last day this game joined one of the visitor's services, or any service if none of theirs has it. */
+const addedOn = game => {
+  const subs = Object.keys(game.subs);
+  const mine = subs.filter(id => ticked.has(id));
+  return (mine.length ? mine : subs).reduce((last, id) => {
+    const date = game.added?.[serviceOf(id)] ?? '';
+    return date > last ? date : last;
+  }, '');
+};
+const isNew = game => Date.now() - Date.parse(addedOn(game)) < NEW_FOR;
 
 /** The cheapest way in for each service, such as "PlayStation Plus Extra, PC Game Pass". */
 const whereToPlay = game => SERVICES.flatMap(({ plans }) => {
@@ -200,8 +210,8 @@ function updateWall() {
 }
 
 const SORTS = {
-  new: ['Newest first', (a, b) => (b.released ?? '').localeCompare(a.released ?? '')],
-  added: ['Just added', (a, b) => (b.added ?? '').localeCompare(a.added ?? '') || SORTS.new[1](a, b)],
+  added: ['Newest added', (a, b) => addedOn(b).localeCompare(addedOn(a)) || SORTS.new[1](a, b)],
+  new: ['Newest release', (a, b) => (b.released ?? '').localeCompare(a.released ?? '')],
   az: ['A to Z', () => 0], // the data file is already in this order
 };
 
@@ -559,7 +569,7 @@ $('filter-toggle').addEventListener('click', () => {
   if (away) scrollTo({ top, behavior: calm.matches ? 'auto' : 'smooth' });
 });
 $('sort').addEventListener('click', () => {
-  const choices = Object.keys(SORTS).filter(key => key !== 'added' || games.some(g => g.added));
+  const choices = Object.keys(SORTS);
   sort = choices[(choices.indexOf(sort) + 1) % choices.length];
   update();
   toResults();

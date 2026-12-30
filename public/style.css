@@ -280,5 +280,7 @@ dialog::backdrop { background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); }
   .grid li { width: calc(50% - .5rem); }
   dialog { width: 100vw; max-width: none; max-height: 94dvh; margin: auto 0 0; border-radius: 1.5rem 1.5rem 0 0; }
 }
+@media (max-width: 27rem) { .tools { gap: .3rem; } .tools .chip { padding: 0 .5rem; gap: .25rem; font-size: .875rem; white-space: nowrap; } }
+@media (max-width: 22rem) { .tools { gap: .2rem; } .tools .chip { padding: 0 .4rem; font-size: .8125rem; } .tools .chip svg { width: 1rem; } }
 @media (max-width: 22rem) { .service, #tiers .chip { font-size: .8125rem; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, dialog, .ring { transition: none !important; animation: none !important; } }

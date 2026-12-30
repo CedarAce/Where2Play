@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanTitle, titleKey, mapGenres, guard, markAdded, mergeGames } from '../scripts/merge.mjs';
+import { cleanTitle, titleKey, mapGenres, guard, keepReleased, markAdded, mergeGames } from '../scripts/merge.mjs';
 import { isAAA, looksAAA } from '../scripts/aaa.mjs';
 import { parseStorePage } from '../scripts/sources.mjs';
 
@@ -106,13 +106,33 @@ test('mergeGames gives ids and prefers the first real screenshots and Xbox text'
   assert.equal('about' in game, false);
 });
 
-test('markAdded dates only new games, and nothing on the first run', () => {
-  const first = [{ id: 'a' }];
+test('markAdded dates games that are new on a service, and nothing on the first run', () => {
+  const ps = { 'ps-extra': ['ps'] }, xbox = { 'gp-ultimate': ['xbox'] };
+  const first = [{ id: 'a', subs: ps }];
   markAdded(first, undefined, '2026-01-01');
   assert.equal(first[0].added, undefined);
-  const next = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
-  markAdded(next, [{ id: 'a' }, { id: 'c', added: '2025-12-01' }], '2026-01-02');
-  assert.deepEqual(next.map(g => g.added), [undefined, '2026-01-02', '2025-12-01']);
+  const next = [{ id: 'a', subs: ps }, { id: 'b', subs: ps }, { id: 'c', subs: { ...ps, ...xbox } }];
+  markAdded(next, [{ id: 'a', subs: ps }, { id: 'c', subs: ps, added: { ps: '2025-12-01' } }], '2026-01-02');
+  assert.deepEqual(next.map(g => g.added), [undefined, { ps: '2026-01-02' }, { ps: '2025-12-01', xbox: '2026-01-02' }]);
+});
+
+test('markAdded keeps the date through a short glitch or a rename, but not a real return', () => {
+  const subs = { 'gp-pc': ['pc'] }, added = { xbox: '2025-05-01' };
+  const left = markAdded([{ id: 'z', subs }], [{ id: 'z', subs }, { id: 'a', subs, added }], '2026-01-01');
+  assert.deepEqual(left, { a: { xbox: { added: '2025-05-01', on: '2026-01-01' } } });
+  const back = [{ id: 'z', subs }, { id: 'a', subs }];
+  assert.deepEqual(markAdded(back, [{ id: 'z', subs }], '2026-01-03', left), {});
+  assert.deepEqual(back[1].added, added);
+  assert.deepEqual(markAdded([{ id: 'z', subs }], [{ id: 'z', subs }], '2026-02-01', left), {});
+  const renamed = [{ id: 'new-name', subs, links: { ms: 'https://x/new-name/9ABC' } }];
+  markAdded(renamed, [{ id: 'old-name', subs, added, links: { ms: 'https://x/old-name/9ABC' } }], '2026-01-01');
+  assert.deepEqual(renamed[0].added, added);
+});
+
+test('keepReleased keeps the earliest date', () => {
+  const games = [{ id: 'a', released: '2026-07-21' }, { id: 'b', released: '2001-01-01' }, { id: 'c' }, { id: 'd' }];
+  keepReleased(games, [{ id: 'a', released: '2021-10-07' }, { id: 'b', released: '2002-01-01' }, { id: 'c', released: '1999-01-01' }]);
+  assert.deepEqual(games.map(g => g.released), ['2021-10-07', '2001-01-01', '1999-01-01', undefined]);
 });
 
 test('parseStorePage reads screenshots and text', () => {
