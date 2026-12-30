@@ -408,12 +408,6 @@ function openFeedback(game) {
 }
 $('feedback-open').parentElement.hidden = !FEEDBACK;
 $('feedback-open').addEventListener('click', () => openFeedback(null));
-$('sources-open').addEventListener('click', () => $('sources').showModal());
-$('sources-close').addEventListener('click', () => $('sources').close());
-$('sources').addEventListener('click', e => { // a click outside its edges is on the backdrop
-  const box = e.currentTarget.getBoundingClientRect();
-  if (e.detail && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)) e.currentTarget.close();
-});
 $('feedback-close').addEventListener('click', () => $('feedback').close());
 $('feedback').addEventListener('submit', async e => {
   e.preventDefault();
