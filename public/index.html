@@ -49,7 +49,9 @@
       <div class="wall"><div class="ring" id="wall"></div></div>
     </div>
 
-    <h1>What can you play tonight?</h1>
+    <h1>What can you play <span id="when">today</span>?</h1>
+    <!-- Runs inline so the word is right before the page is first drawn. Evening is 6 PM to 4 AM, visitor time. -->
+    <script>{ const hour = new Date().getHours(); if (hour >= 18 || hour < 4) document.getElementById('when').textContent = 'tonight'; }</script>
 
     <section class="picker" aria-labelledby="picker-title">
       <h2 class="lead" id="picker-title">Which subscriptions do you have?</h2>
