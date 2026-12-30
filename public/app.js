@@ -7,14 +7,11 @@ const SERVICES = [
   { icon: 'ps', name: 'PlayStation', groups: [[['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']]] },
   { icon: 'xbox', name: 'Xbox', groups: [[['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate']], [['gp-pc', 'PC Game Pass']]] },
   { icon: 'switch', name: 'Nintendo', groups: [[['nso', 'Switch Online'], ['nso-exp', 'Expansion Pack']]] },
-  { icon: 'ea', name: 'EA Play', groups: [[['ea', 'EA Play']]] },
-  { icon: 'ubisoft', name: 'Ubisoft+', groups: [[['ubisoft', 'Classics']]] },
 ];
 const FULL_NAME = {
   'ps-essential': 'PlayStation Plus Essential', 'ps-extra': 'PlayStation Plus Extra', 'ps-premium': 'PlayStation Plus Premium',
   'gp-essential': 'Xbox Game Pass Essential', 'gp-premium': 'Xbox Game Pass Premium', 'gp-ultimate': 'Xbox Game Pass Ultimate',
   'gp-pc': 'PC Game Pass', nso: 'Nintendo Switch Online', 'nso-exp': 'Switch Online + Expansion Pack',
-  ea: 'EA Play', ubisoft: 'Ubisoft+ Classics',
 };
 // Well-known games go on the wall first. Any that leave a service are replaced by the newest games.
 const FAMOUS = [
@@ -52,7 +49,6 @@ let results = [];
 let shown = 0;
 let sort = 'new';
 let onlyFavorites = false;
-let onlyNew = false;
 let found = 'search'; // how the last search went: search, elsewhere or nothing
 let similarFor = ''; // the search for which the visitor asked to see similar games
 const genres = new Set();
@@ -142,9 +138,7 @@ function starButton(game, className, ...children) {
   return node;
 }
 
-// Microsoft's list is about Game Pass, so it only matters to people who have it, or who have not said.
-const onGamePass = game => !ticked.size || Object.keys(game.subs).some(id => id.startsWith('gp-') && ticked.has(id));
-const isNew = game => (game.added && Date.now() - Date.parse(game.added) < NEW_FOR) || (game.recent && onGamePass(game));
+const isNew = game => game.added && Date.now() - Date.parse(game.added) < NEW_FOR;
 
 /** The cheapest way in for each service, such as "PlayStation Plus Extra, PC Game Pass". */
 const whereToPlay = game => SERVICES.flatMap(s => s.groups)
@@ -212,9 +206,7 @@ function update() {
   const query = $('search').value;
   const searching = Boolean(query.trim());
   const filtered = games.filter(g => SIZES[size][1](g) && (!genres.size || g.genres.some(name => genres.has(name))));
-  const all = filtered.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g)));
-  paintQuick(all, searching);
-  const pool = onlyNew ? all.filter(isNew) : all;
+  const pool = filtered.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g)));
   results = searching ? searchGames(pool, query) : pool.toSorted(SORTS[sort][1]);
   const similar = results.length;
   const elsewhere = searching && ticked.size && !onlyFavorites && similarFor !== query
@@ -225,12 +217,11 @@ function update() {
   $('sort').title = 'Change the order';
   $('sort').disabled = searching;
   $('surprise').disabled = !results.length;
-  $('clear').hidden = !(ticked.size || genres.size || size !== 'all' || onlyFavorites || onlyNew || searching);
+  $('clear').hidden = !(ticked.size || genres.size || size !== 'all' || onlyFavorites || searching);
   const n = results.length;
   found = elsewhere.length ? 'elsewhere' : n ? 'search' : 'nothing';
   const noun = onlyFavorites ? 'favorite' : 'game';
   $('count').textContent = `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}${ticked.size && !onlyFavorites ? ' you can play' : ''}`;
-  if (onlyNew) $('count').textContent = `${n} recently added`;
   if (elsewhere.length) $('count').textContent = 'Not in your subscriptions';
 
   const gone = onlyFavorites ? [...favorites].filter(([id]) => !games.some(g => g.id === id)) : [];
@@ -259,14 +250,6 @@ function update() {
   shown = 0;
   $('grid').replaceChildren();
   showMore();
-}
-
-/** A small button under the count. It only shows when something is new. */
-function paintQuick(pool, searching) {
-  const n = searching || onlyFavorites ? 0 : pool.filter(isNew).length;
-  if (!n) onlyNew = false;
-  $('recent').hidden = !n;
-  $('recent').textContent = onlyNew ? 'Show all' : `${n} recently added`;
 }
 
 function emptyText(query, searching) {
@@ -561,11 +544,6 @@ $('favorites').addEventListener('click', () => {
   update();
   toResults();
 });
-$('recent').addEventListener('click', () => {
-  onlyNew = !onlyNew;
-  if (onlyNew) track('action', 'recent');
-  update();
-});
 $('surprise').addEventListener('click', () => {
   track('action', 'surprise');
   openDetails(results[Math.floor(Math.random() * results.length)]);
@@ -574,7 +552,6 @@ $('clear').addEventListener('click', () => {
   ticked.clear();
   genres.clear();
   size = 'all';
-  onlyNew = false;
   onlyFavorites = false;
   $('search').value = '';
   save(SUBSCRIPTIONS, []);

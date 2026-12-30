@@ -97,16 +97,6 @@ const TIERS = {
   'gp-ultimate': ['97c6c862-d28a-4907-a3d5-c401f2296a53', 'cfq7ttc0khs0'],
 };
 
-/** Marks games on Microsoft's own "Recently added" list. Without the list, nothing is marked. */
-async function markRecent(details) {
-  try {
-    const ids = await flat('f13cf6b4-57e6-4459-89df-6aec18cf0538');
-    if (ids.length > 100) throw new Error(`${ids.length} games is too many to be right`);
-    for (const id of ids) if (details.has(id)) details.get(id).recent = true;
-    console.log(`Recently added to Game Pass: ${ids.length}`);
-  } catch (err) { console.warn(`Recently added list skipped: ${err.message}`); }
-}
-
 async function xboxDetails(ids) {
   const batches = [];
   for (let i = 0; i < ids.length; i += 20) batches.push(ids.slice(i, i + 20));
@@ -162,7 +152,6 @@ export async function xbox() {
   await Promise.all(jobs);
 
   const details = await xboxDetails([...new Set(Object.values(lists).flatMap(m => [...m.keys()]))]);
-  await markRecent(details);
 
   // Microsoft's EA list is console-only. EA's PC games appear in Ultimate's PC
   // list but not in the plain PC Game Pass one, which also includes EA Play.
