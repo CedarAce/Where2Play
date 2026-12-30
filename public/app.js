@@ -2,11 +2,11 @@ import { searchGames, foundElsewhere } from './search.js';
 import { shardOf } from './shard.js';
 import { track } from './track.js';
 
-// Tiers in one group replace each other, because nobody has two levels of the same service.
+// Each service has one plan at a time. `start` is the plan the first tap picks: the one with every game.
 const SERVICES = [
-  { icon: 'ps', name: 'PlayStation', groups: [[['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']]] },
-  { icon: 'xbox', name: 'Xbox', groups: [[['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate']], [['gp-pc', 'PC Game Pass']]] },
-  { icon: 'switch', name: 'Nintendo', groups: [[['nso', 'Switch Online'], ['nso-exp', 'Expansion Pack']]] },
+  { icon: 'ps', name: 'PlayStation', start: 'ps-premium', plans: [['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']] },
+  { icon: 'xbox', name: 'Xbox', start: 'gp-ultimate', plans: [['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate'], ['gp-pc', 'PC']] },
+  { icon: 'switch', name: 'Nintendo', start: 'nso-exp', plans: [['nso', 'Switch Online'], ['nso-exp', 'Expansion Pack']] },
 ];
 const FULL_NAME = {
   'ps-essential': 'PlayStation Plus Essential', 'ps-extra': 'PlayStation Plus Extra', 'ps-premium': 'PlayStation Plus Premium',
@@ -141,8 +141,10 @@ function starButton(game, className, ...children) {
 const isNew = game => game.added && Date.now() - Date.parse(game.added) < NEW_FOR;
 
 /** The cheapest way in for each service, such as "PlayStation Plus Extra, PC Game Pass". */
-const whereToPlay = game => SERVICES.flatMap(s => s.groups)
-  .map(group => group.find(([id]) => game.subs[id])).filter(Boolean).map(([id]) => FULL_NAME[id]).join(', ');
+const whereToPlay = game => SERVICES.flatMap(({ plans }) => {
+  const ids = plans.map(([id]) => id).filter(id => game.subs[id]);
+  return ids.filter((id, i) => i === 0 || id === 'gp-pc'); // PC Game Pass is sold on its own, so it is always named
+}).map(id => FULL_NAME[id]).join(', ');
 
 function card(game) {
   const icons = platformIcons(playableOn(game));
@@ -416,10 +418,10 @@ $('feedback').addEventListener('submit', async e => {
 // ---------- Controls ----------
 let openService = null;
 
-function toggleTier(id, group) {
-  const on = !ticked.has(id);
-  for (const [other] of group) ticked.delete(other);
-  if (on) {
+/** Picks a plan for a service, or with no id, takes the service off. */
+function choose(service, id) {
+  for (const [other] of service.plans) ticked.delete(other);
+  if (id) {
     ticked.add(id);
     track('plan', id);
   }
@@ -432,41 +434,62 @@ function toggleTier(id, group) {
 function paintServices() {
   SERVICES.forEach((service, i) => {
     const node = $('services').children[i];
-    const mine = service.groups.flat().filter(([id]) => ticked.has(id)).map(([, name]) => name.replace(' Game Pass', ''));
-    node.classList.toggle('on', mine.length > 0);
-    if (service.single) node.setAttribute('aria-pressed', mine.length > 0);
-    else {
-      node.setAttribute('aria-expanded', openService === service);
-      node.querySelector('small').textContent = mine.join(' + ');
-    }
+    const plan = service.plans.find(([id]) => ticked.has(id));
+    node.classList.toggle('on', Boolean(plan));
+    node.setAttribute('aria-expanded', openService === service);
+    node.querySelector('small').textContent = plan?.[1] ?? '';
   });
   for (const chip of $('tiers').querySelectorAll('.chip')) chip.setAttribute('aria-pressed', ticked.has(chip.dataset.id));
+  slidePill();
 }
 
-function openTiers(service) {
-  openService = openService === service ? null : service;
-  if (openService) {
-    $('tiers').firstElementChild.replaceChildren(...service.groups.map(group => el('div', 'plans', ...group.map(([id, name]) => {
+/** Moves the colored highlight behind the chosen plan. */
+function slidePill() {
+  const pill = $('tiers').querySelector('.pill');
+  const chip = $('tiers').querySelector('.chip[aria-pressed=true]');
+  if (!pill || !chip) return;
+  pill.style.width = `${chip.offsetWidth}px`;
+  pill.style.translate = `${chip.offsetLeft}px`;
+}
+
+function showPlans(service) {
+  openService = service;
+  if (service) {
+    const plans = el('div', `plans ${service.icon}`, el('span', 'pill'), ...service.plans.map(([id, name]) => {
       const total = games.filter(g => g.subs[id]).length;
-      const chip = button(`chip ${service.icon}`, '', name, el('small', '', total ? `${total}` : ''));
+      const chip = button('chip', id === 'gp-pc' ? `${FULL_NAME[id]} ${total}` : '', name, el('small', '', total ? `${total}` : ''));
       chip.dataset.id = id;
-      chip.addEventListener('click', () => toggleTier(id, group));
+      chip.addEventListener('click', () => { if (!ticked.has(id)) choose(service, id); });
       return chip;
-    }))));
+    }));
+    $('tiers').firstElementChild.replaceChildren(plans);
   }
-  $('tiers').classList.toggle('open', Boolean(openService));
-  paintServices();
+  $('tiers').classList.toggle('open', Boolean(service));
+}
+
+/** First tap turns a service on and shows its plans. Tapping it again turns it off. */
+function tapService(service) {
+  const on = service.plans.some(([id]) => ticked.has(id));
+  if (on && openService === service) {
+    showPlans(null);
+    choose(service);
+  } else {
+    showPlans(service);
+    if (on) paintServices();
+    else choose(service, service.start);
+  }
 }
 
 function buildServices() {
+  // Earlier versions allowed two Xbox plans at once. Keep the first.
+  for (const { plans } of SERVICES) plans.filter(([id]) => ticked.has(id)).slice(1).forEach(([id]) => ticked.delete(id));
   $('tiers').before(...SERVICES.map(service => {
-    const all = service.groups.flat();
-    service.single = all.length === 1;
-    const node = button(`service ${service.icon}`, '', icon(service.icon), service.name, el('small', '', service.single && service.name !== all[0][1] ? all[0][1] : ''));
-    if (!service.single) node.setAttribute('aria-controls', 'tiers');
-    node.addEventListener('click', () => (service.single ? toggleTier(all[0][0], all) : openTiers(service)));
+    const node = button(`service ${service.icon}`, '', icon(service.icon), service.name, el('small', ''));
+    node.setAttribute('aria-controls', 'tiers');
+    node.addEventListener('click', () => tapService(service));
     return node;
   }));
+  addEventListener('resize', slidePill);
   paintServices();
 }
 
@@ -555,6 +578,7 @@ $('clear').addEventListener('click', () => {
   onlyFavorites = false;
   $('search').value = '';
   save(SUBSCRIPTIONS, []);
+  showPlans(null);
   paintServices();
   paintFilters();
   paintFavorites();
