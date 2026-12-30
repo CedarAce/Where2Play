@@ -24,3 +24,9 @@ test('setScores keeps the last score when there is no fresh one', () => {
   setScores(games, [{ id: 'a', score: 70, metacritic: true }, { id: 'b', score: 60, metacritic: true }], new Map([['b', 81]]));
   assert.deepEqual(games, [{ id: 'a', score: 70, metacritic: true }, { id: 'b', score: 81 }, { id: 'c' }]);
 });
+
+test('a hand-checked name finds the score even when the store date is years off', () => {
+  const byName = new Map([['valorant', [{ score: 81, years: new Set([2020]) }]], ['doom', [{ score: 85, years: new Set([2016]) }]]]);
+  assert.equal(pickScore({ title: 'VALORANT', released: '2022-12-12', links: {} }, new Map(), byName), 81);
+  assert.equal(pickScore({ title: 'DOOM', released: '2022-12-12', links: {} }, new Map(), byName), undefined);
+});

@@ -2,6 +2,27 @@
 import { cleanTitle } from './merge.mjs';
 
 const productId = link => link?.split('/').pop();
+// Checked by hand: the same game, but the store uses another name or a much later date.
+const KNOWN_AS = {
+  'albion online': 'Albion Online',
+  'brawlhalla': 'Brawlhalla',
+  'call of duty: modern warfare - digital': 'Call of Duty: Modern Warfare',
+  'doom eternal: the ancient gods - part two': 'Doom Eternal: The Ancient Gods – Part Two',
+  'league of legends': 'League of Legends',
+  'legend of mana': 'Legend of Mana',
+  'legends of runeterra': 'Legends of Runeterra',
+  "marvel's spider-man remastered": 'Spider-Man Remastered',
+  'microsoft flight simulator (2020) standard 40th anniversary edition': 'Microsoft Flight Simulator',
+  'ryse: legendary edition': 'Ryse: Son of Rome',
+  'shadowrun: hong kong - extended edition': 'Shadowrun: Hong Kong',
+  'surgeon simulator: a&e anniversary edition': 'Surgeon Simulator: Anniversary Edition',
+  'trials of mana': 'Trials of Mana',
+  'valorant': 'Valorant',
+  'wolfenstein ii': 'Wolfenstein II: The New Colossus',
+  'wrc generations – the fia wrc official game': 'WRC Generations',
+};
+/** The names to look a game up by. Shouted words are also tried as "Heat" for "HEAT". */
+const namesOf = title => [title, cleanTitle(title)].flatMap(t => [t, t.replace(/\p{Lu}{4,}/gu, w => w[0] + w.slice(1).toLowerCase())]);
 const year = date => Number(date?.slice(0, 4));
 
 async function ask(select, keys) {
@@ -47,6 +68,8 @@ export function pickScore(game, byId, byName) {
     const hit = byId.get(productId(link)?.toLowerCase());
     if (hit) return hit[0].score;
   }
+  const known = byName.get(KNOWN_AS[game.title.toLowerCase()]?.toLowerCase());
+  if (known?.length === 1) return known[0].score;
   const named = [game.title, cleanTitle(game.title)].map(t => byName.get(t.toLowerCase())).find(Boolean) ?? [];
   const fits = named.filter(({ years }) => [...years].some(y => Math.abs(y - year(game.released)) <= 1));
   return fits.length === 1 ? fits[0].score : undefined;
@@ -56,7 +79,7 @@ export async function criticScores(games) {
   const pool = games.filter(g => !g.system);
   const quote = JSON.stringify;
   const ids = store => [...new Set(pool.map(g => productId(g.links[store])).filter(Boolean))];
-  const names = [...new Set(pool.flatMap(g => [g.title, cleanTitle(g.title)]))];
+  const names = [...new Set(pool.flatMap(g => [...namesOf(g.title), KNOWN_AS[g.title.toLowerCase()]].filter(Boolean)))];
   const jobs = [
     () => ask('?item wdt:P5885 ?k .', ids('ms').flatMap(id => [quote(id), quote(id.toLowerCase())])),
     () => ask('?item wdt:P12332 ?k .', ids('ps').map(quote)),
