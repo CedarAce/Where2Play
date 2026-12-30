@@ -28,7 +28,6 @@ const PAGE = 60;
 const FEEDBACK = false; // turn on once the Upstash store is connected, or messages cannot be saved
 const SUBSCRIPTIONS = 'where2play.subscriptions';
 const FAVORITES = 'where2play.favorites';
-const NEW_FOR = 14 * 864e5; // how long a game counts as new, in ms
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = id => document.getElementById(id);
@@ -149,7 +148,6 @@ const addedOn = game => {
     return date > last ? date : last;
   }, '');
 };
-const isNew = game => Date.now() - Date.parse(addedOn(game)) < NEW_FOR;
 
 /** The cheapest way in for each service, such as "PlayStation Plus Extra, PC Game Pass". */
 const whereToPlay = game => SERVICES.flatMap(({ plans }) => {
@@ -164,7 +162,6 @@ function card(game) {
   if (!isMine(game) && !onlyFavorites) open.append(el('span', 'where', whereToPlay(game)));
   open.addEventListener('click', () => openDetails(game));
   const item = el('li', '', open, starButton(game, 'star'));
-  if (isNew(game)) item.append(el('span', 'new', 'New'));
   return item;
 }
 
