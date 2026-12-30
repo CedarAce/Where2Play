@@ -1,13 +1,13 @@
 import { searchGames, foundElsewhere } from './search.js';
 import { shardOf } from './shard.js';
-import { serviceOf } from './services.js';
+import { serviceOf, servicesOf } from './services.js';
 import { track } from './track.js';
 
 // Each service has one plan at a time. `start` is the plan the first tap picks: the one with every game.
 const SERVICES = [
-  { icon: 'ps', name: 'PlayStation', start: 'ps-premium', plans: [['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']] },
-  { icon: 'xbox', name: 'Xbox', start: 'gp-ultimate', plans: [['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate'], ['gp-pc', 'PC']] },
-  { icon: 'switch', name: 'Nintendo', start: 'nso-exp', plans: [['nso', 'Switch Online'], ['nso-exp', 'Expansion Pack']] },
+  { icon: 'ps', name: 'PlayStation', full: 'PlayStation Plus', store: 'ps', start: 'ps-premium', plans: [['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']] },
+  { icon: 'xbox', name: 'Xbox', full: 'Xbox Game Pass', store: 'ms', start: 'gp-ultimate', plans: [['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate'], ['gp-pc', 'PC']] },
+  { icon: 'switch', name: 'Nintendo', full: 'Nintendo', store: 'nin', start: 'nso-exp', plans: [['nso', 'Switch Online'], ['nso-exp', 'Expansion Pack']] },
 ];
 const FULL_NAME = {
   'ps-essential': 'PlayStation Plus Essential', 'ps-extra': 'PlayStation Plus Extra', 'ps-premium': 'PlayStation Plus Premium',
@@ -358,6 +358,28 @@ function shareButton(game) {
   return node;
 }
 
+/** One service on a game's page: its logo, the plans that include the game, and its store. */
+function includedRow(game, service) {
+  const { full, store, plans } = SERVICES.find(s => s.icon === service);
+  const included = plans.filter(([id]) => game.subs[id]);
+  const devices = new Set(included.flatMap(([id]) => game.subs[id]));
+  const where = service !== 'xbox' ? '' : devices.size > 1 ? 'Console and PC' : devices.has('pc') ? 'PC only' : 'Console only';
+  const list = el('p', 'plans-in', ...included.map(([id, name]) => {
+    // Say so when one plan covers fewer devices than the others. "PC" already does.
+    const fewer = id !== 'gp-pc' && game.subs[id].length < devices.size;
+    const plan = el('span', ticked.has(id) ? 'mine' : '', name + (fewer ? ` (${game.subs[id][0] === 'pc' ? 'PC' : 'console'} only)` : ''));
+    if (ticked.has(id)) plan.title = 'Your plan';
+    return plan;
+  }));
+  const row = el('li', '', icon(service, ''), el('div', '', el('b', '', full), ...(where ? [' ', el('small', '', where)] : []), list));
+  if (game.links[store]) {
+    const open = link('chip store', 'Store', game.links[store], ['store', store]);
+    open.setAttribute('aria-label', STORE[store]);
+    row.append(open);
+  }
+  return row;
+}
+
 function showDetails(game) {
   track('game', game.id);
   const dialog = $('details');
@@ -375,9 +397,7 @@ function showDetails(game) {
   if (game.description) sheet.append(el('p', 'about', game.description));
   sheet.append(
     el('h3', '', 'Included with'),
-    el('ul', 'included', ...Object.keys(FULL_NAME).filter(id => game.subs[id])
-      .map(id => el('li', '', FULL_NAME[id], platformIcons(game.subs[id])))),
-    el('div', 'actions', ...Object.entries(game.links).map(([store, url]) => link('chip store', STORE[store], url, ['store', store]))));
+    el('ul', 'included', ...servicesOf(game).map(service => includedRow(game, service))));
   if (FEEDBACK) {
     const report = button('report', '', 'Report a mistake');
     report.addEventListener('click', () => openFeedback(game));
