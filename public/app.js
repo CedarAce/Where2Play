@@ -367,10 +367,10 @@ function showDetails(game) {
   const heading = el('h2', '', game.title);
   heading.id = 'details-title';
   const facts = [game.system, game.released?.slice(0, 4), game.genres.join(', ')].filter(Boolean).join(', ');
+  const stats = statsOf(game);
   const trailer = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${game.title} ${game.system ? `${game.system} gameplay` : 'game trailer'}`)}`;
   const sheet = el('div', 'sheet', cover(game), heading, el('p', 'facts', facts),
-    ...[playersText(game.players), hoursText(game), game.score && `Critic score ${game.score} (${game.metacritic ? 'Metacritic' : 'OpenCritic'})`]
-      .filter(Boolean).map(text => el('p', 'facts', text)),
+    ...(stats.length ? [el('ul', 'stats', ...stats.map(([value, label]) => el('li', '', el('b', '', value), ' ', el('span', '', label))))] : []),
     el('div', 'actions', starButton(game, 'chip fav', el('span')), link('chip', game.system ? 'Watch gameplay' : 'Watch trailer', trailer, ['action', 'trailer']), shareButton(game)));
   if (game.description) sheet.append(el('p', 'about', game.description));
   sheet.append(
@@ -521,18 +521,18 @@ function paintFilters() {
   }
 }
 
-/** Such as "Up to 4 in the same room, up to 8 online". */
-function playersText({ solo, couch, online } = {}) {
+/** The row of facts on a game's page, as [value, label] pairs. */
+function statsOf({ score, metacritic, hours, players: { solo, couch, online } = {} }) {
   // Above these, stores mean linked consoles or a whole server, so the number says little.
-  if (couch > 8) couch = true;
-  if (online > 100) online = true;
-  if (!couch && !online) return solo ? 'Single-player' : '';
-  const ways = [couch && (Number(couch) > 1 ? `up to ${couch} in the same room` : 'same-room multiplayer'),
-    online && (Number(online) > 1 ? `up to ${online} online` : 'online multiplayer')].filter(Boolean).join(', ');
-  return ways[0].toUpperCase() + ways.slice(1);
+  const upTo = (most, limit) => (Number(most) > 1 && most <= limit ? `${most} max` : 'Yes');
+  return [
+    score && [score, metacritic ? 'Metacritic' : 'OpenCritic'],
+    hours && [`${hours} hr`, 'To finish'],
+    couch && [upTo(couch, 8), 'Same room'],
+    online && [upTo(online, 100), 'Online'],
+    solo && !couch && !online && ['1', 'Player'],
+  ].filter(Boolean);
 }
-
-const hoursText = ({ hours }) => (hours ? `About ${hours} ${hours === 1 ? 'hour' : 'hours'} to finish` : '');
 
 function buildFilters() {
   $('sizes').append(...Object.entries(SIZES).map(([key, [name]]) => {

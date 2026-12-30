@@ -231,6 +231,11 @@ dialog::backdrop { background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); }
 .sheet > :not(.cover) { position: relative; }
 .sheet h2 { font-size: clamp(1.6rem, 4vw, 2.25rem); font-weight: 800; font-stretch: 112%; line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
 .sheet .facts { color: var(--quiet); margin-top: .5rem; }
+.stats { display: flex; justify-content: center; margin: 1.4rem 0 1.5rem; padding: 0; list-style: none; }
+.stats li { flex: 0 1 7.5rem; min-width: 0; padding: 0 .4rem; }
+.stats li + li { border-left: 1px solid #3a3d45; }
+.stats b { display: block; font-size: 1.3rem; font-weight: 750; line-height: 1.25; letter-spacing: -.02em; white-space: nowrap; }
+.stats span { color: var(--quiet); font-size: .8125rem; white-space: nowrap; }
 .sheet .about { margin-top: 1rem; text-wrap: pretty; }
 .sheet h3 { margin: 1.75rem 0 .6rem; font-size: 1rem; }
 .included { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
@@ -294,3 +299,5 @@ dialog::backdrop { background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); }
 @media (max-width: 27rem) { #filter-toggle > :first-child { max-width: 4rem; overflow: hidden; text-overflow: ellipsis; } }
 @media (max-width: 24rem) { #filter-toggle > :first-child { max-width: 3.3rem; } }
 @media (max-width: 22rem) { .sizes .chip { padding: 0 .7rem; font-size: .875rem; } }
+@media (max-width: 27rem) { .stats { margin-inline: -.75rem; } .stats li { padding: 0 .2rem; } .stats b { font-size: 1.15rem; } }
+@media (max-width: 22rem) { .stats b { font-size: 1rem; } .stats span { font-size: .75rem; } }
