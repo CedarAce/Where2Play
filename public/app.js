@@ -388,7 +388,7 @@ function showDetails(game) {
 
   const heading = el('h2', '', game.title);
   heading.id = 'details-title';
-  const facts = [game.system, game.released?.slice(0, 4), game.genres.join(', ')].filter(Boolean).join(', ');
+  const facts = [game.system, releasedText(game.released), game.genres.join(', ')].filter(Boolean).join(', ');
   const stats = statsOf(game);
   const trailer = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${game.title} ${game.system ? `${game.system} gameplay` : 'game trailer'}`)}`;
   const sheet = el('div', 'sheet', cover(game), heading, el('p', 'facts', facts),
@@ -539,6 +539,12 @@ function paintFilters() {
   for (const chip of $('filters').querySelectorAll('.chip')) {
     chip.setAttribute('aria-pressed', chip.dataset.size ? chip.dataset.size === size : chip.id === 'friends' ? friends : genres.has(chip.textContent));
   }
+}
+
+/** Such as "September 2023". Stores use January 1 when they only know the year. */
+function releasedText(date) {
+  if (!date || date.endsWith('-01-01')) return date?.slice(0, 4);
+  return new Date(date).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
 /** The row of facts on a game's page, as [value, label] pairs. */
