@@ -159,6 +159,7 @@ function card(game) {
   const icons = platformIcons(playableOn(game));
   if (game.system) icons.append(game.system);
   const open = button('game', '', cover(game), el('span', 'title', game.title), icons);
+  if (sort === 'score' && game.score && !$('search').value.trim()) icons.append(el('span', 'score', String(game.score)));
   if (!isMine(game) && !onlyFavorites) open.append(el('span', 'where', whereToPlay(game)));
   open.addEventListener('click', () => openDetails(game));
   const item = el('li', '', open, starButton(game, 'star'));
@@ -209,6 +210,7 @@ function updateWall() {
 const SORTS = {
   added: ['Newest added', (a, b) => addedOn(b).localeCompare(addedOn(a)) || SORTS.new[1](a, b)],
   new: ['Newest release', (a, b) => (b.released ?? '').localeCompare(a.released ?? '')],
+  score: ['Top rated', (a, b) => (b.score ?? 0) - (a.score ?? 0) || SORTS.new[1](a, b)],
   az: ['A to Z', () => 0], // the data file is already in this order
 };
 
@@ -366,6 +368,7 @@ function showDetails(game) {
   const facts = [game.system, game.released?.slice(0, 4), game.genres.join(', ')].filter(Boolean).join(', ');
   const trailer = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${game.title} ${game.system ? `${game.system} gameplay` : 'game trailer'}`)}`;
   const sheet = el('div', 'sheet', cover(game), heading, el('p', 'facts', facts),
+    ...(game.score ? [el('p', 'facts', `Critic score ${game.score} (${game.metacritic ? 'Metacritic' : 'OpenCritic'})`)] : []),
     el('div', 'actions', starButton(game, 'chip fav', el('span')), link('chip', game.system ? 'Watch gameplay' : 'Watch trailer', trailer, ['action', 'trailer']), shareButton(game)));
   if (game.description) sheet.append(el('p', 'about', game.description));
   sheet.append(

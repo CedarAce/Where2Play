@@ -2,6 +2,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { shardOf, SHARDS } from '../public/shard.js';
 import { addStorePages, genesis, nintendo, playstation, xbox } from './sources.mjs';
+import { criticScores, setScores } from './scores.mjs';
 import { guard, keepReleased, markAdded, mergeGames } from './merge.mjs';
 
 const STORE = new URL('../data/last-good.json', import.meta.url);
@@ -67,6 +68,9 @@ const games = mergeGames({ ...rest, 'nso-exp': [...rest['nso-exp'], ...sega] });
 const previous = await read(OUT);
 const today = new Date().toISOString().slice(0, 10);
 keepReleased(games, previous?.games);
+const scores = await criticScores(games).catch(err => { console.warn(`Critic scores kept from last time. ${err.message}`); return new Map(); });
+setScores(games, previous?.games, scores);
+console.log('Critic scores ', games.filter(g => g.score).length);
 const left = markAdded(games, previous?.games, today, await read(LEFT) ?? {});
 
 // Screenshots go in small separate files that the page loads when a game is opened.

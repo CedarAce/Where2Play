@@ -229,6 +229,7 @@ dialog::backdrop { background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); }
 .included { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
 .included li { display: flex; align-items: center; gap: .7rem; min-height: 2.5rem; padding: .4rem 1rem; border-radius: 1.25rem; background: var(--panel-up); }
 .included .platforms { margin: 0; }
+.score { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1.25rem; }
 .actions a { text-decoration: none; }
 .actions .store { background: #fff; color: #000; }

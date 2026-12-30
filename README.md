@@ -7,6 +7,7 @@ Tick the gaming subscriptions you have and see every game you can play: PlayStat
 - `npm run update` refreshes `public/data/games.json` from free public sources. No API keys.
 - GitHub Actions runs that every day and commits any changes.
 - Each game remembers the day it joined each service. New arrivals are dated by the daily update. Earlier dates come from the [Game Pass](https://docs.google.com/spreadsheets/d/1kspw-4paT-eE5-mrCrc4R9tg70lH2ZTFrJOUmOtOytg/) and [PlayStation Plus](https://docs.google.com/spreadsheets/d/19RorxFhWc2lHocg4c9zrVssSwZq1u2nPcpTsAvzdJQw/) master lists by u/ABattleVet, and from Wikipedia for Nintendo. The same lists corrected release dates that stores had moved.
+- `scripts/scores.mjs` reads critic scores from OpenCritic through [Wikidata](https://www.wikidata.org) (CC0). Older games that OpenCritic does not cover keep a Metacritic score from the same master lists.
 - Screenshots live in `public/data/shots/` and load when a game is opened. Each PlayStation Store page is read once, then remembered.
 - `scripts/aaa.mjs` estimates which games are AAA from publisher, ratings and price, with a short list of corrections by series.
 - Subscriptions and favorites are saved in the visitor's browser. There are no accounts.
