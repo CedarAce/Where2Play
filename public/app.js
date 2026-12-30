@@ -630,7 +630,11 @@ try {
   const data = await res.json();
   games = data.games;
   const date = new Date(`${data.updated}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'long' });
-  $('updated').textContent = `Checked daily. Lists last changed ${date}.`;
+  $('updated').textContent = `Lists last changed ${date}.`;
+  fetch('data/checked.json').then(r => r.json()).then(({ checked }) => {
+    const time = new Date(checked).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short', hourCycle: 'h23', timeZone: 'GMT' });
+    $('updated').textContent = `Last checked ${time} GMT. Lists last changed ${date}.`;
+  }).catch(() => { /* the date above is enough */ });
   buildFilters();
   paintFavorites();
   update();

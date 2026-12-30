@@ -41,6 +41,36 @@ export function titleKey(raw) {
     .trim();
 }
 
+// The same game sold under a slightly different name. Remasters and remakes are real differences, so they stay apart.
+const SAME_GAME = [
+  /\s*\((?:19|20)\d\d Edition\)\s*$/i,
+  /\s*[-–]\s*(?:Digital|Digital Version|Standalone)\s*$/i,
+  /\s*\+ Expansion Pass Set\s*$/i,
+  /\s*[-–:]?\s*(?:Classic|Jumbo|Slayer|Collector['’]s|Full Time) Edition\s*$/i,
+  /\s+Standard\s*$/i,
+];
+const ALSO = { // key as sold -> the game it is
+  'minecraft java and bedrock edition': 'minecraft',
+  'pillars of eternity definitive edition': 'pillars of eternity',
+};
+const ROMAN = { ii: '2', iii: '3', iv: '4', vi: '6', vii: '7', viii: '8', ix: '9' };
+
+/** One key per game, so the PC, console and bundle listings of it become one card. */
+export function gameKey(raw) {
+  const key = titleKey(SAME_GAME.reduce((title, rule) => title.replace(rule, '') || title, cleanTitle(raw)))
+    .replace(/\bfarcry\b/, 'far cry')
+    .replace(/(\p{L}{4,})(\d)/gu, '$1 $2')
+    .split(' ').map((word, i) => (i && ROMAN[word]) || word).join(' ');
+  return ALSO[key] ?? key;
+}
+
+/** Shorter names win, unless they only differ by a missing space ("FARCRY 6"). */
+function betterTitle(a, b) {
+  const squash = t => t.toLowerCase().replace(/\s/g, '');
+  if (squash(a) === squash(b)) return b.length > a.length ? b : a;
+  return b.length < a.length ? b : a;
+}
+
 const GENRES = {
   'action & adventure': ['Action', 'Adventure'], action: ['Action'], adventure: ['Adventure'],
   'role playing': ['Role-playing'], 'role playing games': ['Role-playing'],
@@ -79,11 +109,11 @@ export function mergeGames(sources) {
   for (const [source, entries] of Object.entries(sources)) {
     // Sources return games in varying order; sorting keeps the output identical between runs.
     for (const entry of [...entries].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-      const key = entry.system ? `${entry.system}:${titleKey(entry.title)}` : titleKey(entry.title);
+      const key = entry.system ? `${entry.system}:${titleKey(entry.title)}` : gameKey(entry.title);
       const title = cleanTitle(entry.title);
       let card = cards.get(key);
       if (!card) cards.set(key, card = { id: key.replace(/[^\p{L}\p{N}]+/gu, '-'), title, genres: [], subs: {}, links: {} });
-      if (title.length < card.title.length) card.title = title;
+      card.title = betterTitle(card.title, title);
       card.image ??= entry.image;
       card.description ||= entry.description;
       card.about ||= entry.about;

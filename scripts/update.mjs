@@ -8,6 +8,7 @@ import { guard, keepReleased, markAdded, mergeGames } from './merge.mjs';
 const STORE = new URL('../data/last-good.json', import.meta.url);
 const LEFT = new URL('../data/left.json', import.meta.url);
 const OUT = new URL('../public/data/games.json', import.meta.url);
+const CHECKED = new URL('../public/data/checked.json', import.meta.url);
 const SHOTS = new URL('../public/data/shots/', import.meta.url);
 const read = async url => {
   try { return JSON.parse(await readFile(url, 'utf8')); }
@@ -90,6 +91,9 @@ if (JSON.stringify(previous?.games) !== JSON.stringify(games)) {
 } else {
   console.log(`No changes (${games.length} games)`);
 }
+
+// Shown at the bottom of the site. Saving it every time also keeps GitHub from pausing the schedule.
+if (!problems.length) await writeFile(CHECKED, JSON.stringify({ checked: new Date().toISOString() }));
 
 if (problems.length) {
   console.error(`\nKept the last good list for:\n${problems.join('\n')}`);

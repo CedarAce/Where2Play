@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanTitle, titleKey, mapGenres, guard, keepReleased, markAdded, mergeGames } from '../scripts/merge.mjs';
+import { cleanTitle, gameKey, titleKey, mapGenres, guard, keepReleased, markAdded, mergeGames } from '../scripts/merge.mjs';
 import { isAAA, looksAAA } from '../scripts/aaa.mjs';
 import { parseStorePage } from '../scripts/sources.mjs';
 
@@ -127,6 +127,16 @@ test('markAdded keeps the date through a short glitch or a rename, but not a rea
   const renamed = [{ id: 'new-name', subs, links: { ms: 'https://x/new-name/9ABC' } }];
   markAdded(renamed, [{ id: 'old-name', subs, added, links: { ms: 'https://x/old-name/9ABC' } }], '2026-01-01');
   assert.deepEqual(renamed[0].added, added);
+});
+
+test('gameKey joins listings of the same game but keeps real versions apart', () => {
+  const same = [['Mass Effect 2', 'Mass Effect 2 (2010 Edition)'], ['Dragon Age 2', 'Dragon Age II'], ['Far Cry 6', 'FARCRY 6'],
+    ['Watch Dogs 2', 'Watch Dogs2'], ['It Takes Two', 'It Takes Two - Digital Version'], ['FAR CRY 3', 'FARCRY 3 Classic Edition'],
+    ['Minecraft', 'Minecraft: Java & Bedrock Edition'], ['Persona 5 Royal', 'Persona5 Royal Ultimate Edition']];
+  for (const [a, b] of same) assert.equal(gameKey(a), gameKey(b), `${a} / ${b}`);
+  const apart = [['DOOM', 'DOOM (1993)'], ['Crysis', 'Crysis Remastered'], ['Dead Space', 'Dead Space - 2008'], ['Mega Man X', 'Mega Man 10'],
+    ['DEATH STRANDING', 'DEATH STRANDING DIRECTOR’S CUT'], ['Football Manager 27', 'Football Manager 27 Console'], ['Mass Effect 2', 'Mass Effect 3']];
+  for (const [a, b] of apart) assert.notEqual(gameKey(a), gameKey(b), `${a} / ${b}`);
 });
 
 test('keepReleased keeps the earliest date', () => {
