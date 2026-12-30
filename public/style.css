@@ -72,10 +72,8 @@ h1 {
 .ps { --on: #0070d1; }
 .xbox { --on: #107c10; }
 .switch { --on: #e60012; }
-.ea { --on: #ff6b35; --on-text: #000; }
-.ubisoft { --on: #7a3ff0; }
 
-.services { display: grid; grid-template-columns: repeat(5, 1fr); gap: .75rem; max-width: 50rem; margin: 0 auto; }
+.services { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; max-width: 34rem; margin: 0 auto; }
 .service {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
   min-width: 0; height: 8rem; padding: .5rem .25rem; border: 0; border-radius: 1.5rem; background: var(--panel);
@@ -169,8 +167,6 @@ h1 {
 .star[aria-pressed=true] svg { fill: var(--gold); stroke: var(--gold); }
 li:hover .star, .star:focus-visible, .star[aria-pressed=true] { opacity: 1; }
 @media (hover: none) { .star { opacity: 1; } }
-.quick { min-height: 2.75rem; padding: 0 1rem; border: 0; background: none; color: var(--gold); font-weight: 550; }
-.quick:hover { text-decoration: underline; text-underline-offset: .25em; }
 .new { position: absolute; z-index: 1; left: .6rem; top: .6rem; padding: .2rem .7rem; border-radius: 1rem; background: var(--gold); color: #000; font-size: .85rem; font-weight: 700; pointer-events: none; }
 .report { min-height: 2.75rem; margin-top: 1rem; padding: 0 1rem; border: 0; background: none; color: var(--quiet); font-size: .9375rem; text-decoration: underline; text-underline-offset: .25em; }
 .game { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: center; border-radius: 1.25rem; }
@@ -262,15 +258,12 @@ dialog::backdrop { background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); }
   .picker { padding-bottom: 1.25rem; }
   .lead { margin: .5rem 0 .75rem; font-size: 1rem; }
 
-  /* Big three as tiles, their plans directly below, then the two smaller services. */
-  .services { grid-template-columns: repeat(6, 1fr); gap: .5rem; }
-  .service { grid-column: span 2; height: 5.75rem; border-radius: 1.25rem; gap: .15rem; }
+  .services { gap: .5rem; }
+  .service { height: 5.75rem; border-radius: 1.25rem; gap: .15rem; }
   .service svg { width: 1.75rem; height: 1.75rem; margin-bottom: .2rem; }
   .service small { font-size: .8rem; }
   .service small:empty { display: none; }
-  .service:is(.ea, .ubisoft) { order: 2; grid-column: span 3; flex-direction: row; gap: .45rem; height: 2.75rem; font-size: .9375rem; }
-  .service:is(.ea, .ubisoft) svg { width: 1.25rem; height: 1.25rem; margin: 0; }
-  #tiers { order: 1; margin-top: -.5rem; }
+  #tiers { margin-top: -.5rem; }
   #tiers > div { padding: 0; }
   #tiers > div::before { height: .5rem; }
   .plans { flex: 0 0 100%; border-radius: 1.25rem; }
@@ -286,5 +279,5 @@ dialog::backdrop { background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); }
   .grid li { width: calc(50% - .5rem); }
   dialog { width: 100vw; max-width: none; max-height: 94dvh; margin: auto 0 0; border-radius: 1.5rem 1.5rem 0 0; }
 }
-@media (max-width: 22rem) { .service, .service:is(.ea, .ubisoft) { font-size: .8125rem; } }
+@media (max-width: 22rem) { .service { font-size: .8125rem; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, dialog, .ring { transition: none !important; animation: none !important; } }

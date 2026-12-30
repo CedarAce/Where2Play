@@ -32,12 +32,11 @@ export async function signIn(request, run = redis) {
 const NAMES = {
   'ps-essential': 'PlayStation Plus Essential', 'ps-extra': 'PlayStation Plus Extra', 'ps-premium': 'PlayStation Plus Premium',
   'gp-essential': 'Game Pass Essential', 'gp-premium': 'Game Pass Premium', 'gp-ultimate': 'Game Pass Ultimate', 'gp-pc': 'PC Game Pass',
-  nso: 'Switch Online', 'nso-exp': 'Switch Online + Expansion Pack', ea: 'EA Play', ubisoft: 'Ubisoft+ Classics',
+  nso: 'Switch Online', 'nso-exp': 'Switch Online + Expansion Pack',
   ps: 'PlayStation Store', ms: 'Xbox store', nin: 'Nintendo', direct: 'Direct or unknown',
   phone: 'Phone', tablet: 'Tablet', computer: 'Computer', yes: 'Been here before', no: 'First visit',
   favorite: 'Added a favorite', share: 'Shared a game', trailer: 'Opened a trailer', surprise: 'Surprise me',
   similar: 'Showed similar games', favorites: 'Opened favorites', aaa: 'AAA filter',
-  recent: 'Recently added',
 };
 let titles;
 function titleOf(id) {

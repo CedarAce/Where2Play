@@ -67,7 +67,9 @@ export function guard(name, prev, next) {
 const INCLUDED_IN = {
   'ps-essential': ['ps-essential', 'ps-extra', 'ps-premium'],
   'ps-extra': ['ps-extra', 'ps-premium'],
-  ubisoft: ['ubisoft', 'ps-extra', 'ps-premium'],
+  ubisoft: ['ps-extra', 'ps-premium'],
+  // Not offered on the site: its list covers Xbox and PC, not PlayStation. Those games also come with Game Pass.
+  ea: [],
   nso: ['nso', 'nso-exp'],
 };
 
@@ -87,7 +89,6 @@ export function mergeGames(sources) {
       card.aaa ||= looksAAA(entry);
       if (!card.shots?.length) card.shots = entry.shots;
       card.system ??= entry.system;
-      card.recent ||= entry.recent;
       if (entry.released && (!card.released || entry.released < card.released)) card.released = entry.released;
       card.genres = [...new Set([...card.genres, ...entry.genres])];
       for (const sub of INCLUDED_IN[source] ?? [source]) {
@@ -96,6 +97,7 @@ export function mergeGames(sources) {
       if (entry.link) card.links[entry.id.split(':')[0]] ??= entry.link;
     }
   }
+  for (const [key, card] of cards) if (!Object.keys(card.subs).length) cards.delete(key);
   for (const card of cards.values()) {
     card.description ||= card.about; // Xbox descriptions are written to be short, so they go first
     delete card.about;

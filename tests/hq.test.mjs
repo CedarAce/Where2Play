@@ -36,8 +36,8 @@ test('stays shut when it is not set up', async () => {
 });
 
 test('drops anything that is not a known event', () => {
-  assert.deepEqual(clean([['search', 'halo'], ['search', '<script>'], ['plan', 'ea'], ['plan', 'x'], ['constructor', 'a'], ['game', 5], null]),
-    ['search:halo', 'plan:ea']);
+  assert.deepEqual(clean([['search', 'halo'], ['search', '<script>'], ['plan', 'nso'], ['plan', 'x'], ['constructor', 'a'], ['game', 5], null]),
+    ['search:halo', 'plan:nso']);
   assert.deepEqual(clean('no'), []);
 });
 

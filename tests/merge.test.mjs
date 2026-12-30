@@ -54,8 +54,16 @@ test('higher PlayStation tiers include lower ones', () => {
   const subs = Object.fromEntries(games.map(g => [g.title, Object.keys(g.subs).sort()]));
   assert.deepEqual(subs.One, ['ps-essential', 'ps-extra', 'ps-premium']);
   assert.deepEqual(subs.Two, ['ps-extra', 'ps-premium']);
-  assert.deepEqual(subs.Three, ['ps-extra', 'ps-premium', 'ubisoft']);
+  assert.deepEqual(subs.Three, ['ps-extra', 'ps-premium']);
   assert.deepEqual(subs.Four, ['ps-premium']);
+});
+
+test('EA Play is not a choice of its own', () => {
+  const games = mergeGames({
+    'gp-pc': [e('ms:1', 'One', ['pc'])],
+    ea: [e('ms:1', 'One', ['pc']), e('ms:2', 'Two', ['xbox'])],
+  });
+  assert.deepEqual(games.map(g => [g.title, Object.keys(g.subs)]), [['One', ['gp-pc']]]);
 });
 
 test('one game on two services is one card, with platforms kept per service', () => {

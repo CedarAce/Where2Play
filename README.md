@@ -1,6 +1,6 @@
 # Where2Play
 
-Tick the gaming subscriptions you have and see every game you can play: PlayStation Plus, Xbox Game Pass, PC Game Pass, Nintendo Switch Online, EA Play and Ubisoft+ Classics.
+Tick the gaming subscriptions you have and see every game you can play: PlayStation Plus, Xbox Game Pass, PC Game Pass and Nintendo Switch Online.
 
 ## How it works
 - `public/` is the whole website: plain HTML, CSS and JavaScript with no build step.
@@ -31,3 +31,6 @@ Unofficial and not affiliated with Sony, Microsoft, Nintendo, EA or Ubisoft. SEG
 - an environment variable called `HQ_PASSWORD` (the user name is `admin`)
 
 Add `?from=name` to a link to see how many visits it brought, for example `?from=r-gamepass`. No cookies or IP addresses are stored.
+
+## AI search
+`/api/describe` finds games from a description with free open models on [OpenRouter](https://openrouter.ai). It needs `OPENROUTER_API_KEY` in the Vercel project. Accounts that have not bought credits get 50 free requests a day; answers are kept for a day, so repeated searches do not count.

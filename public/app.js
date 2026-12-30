@@ -7,14 +7,11 @@ const SERVICES = [
   { icon: 'ps', name: 'PlayStation', groups: [[['ps-essential', 'Essential'], ['ps-extra', 'Extra'], ['ps-premium', 'Premium']]] },
   { icon: 'xbox', name: 'Xbox', groups: [[['gp-essential', 'Essential'], ['gp-premium', 'Premium'], ['gp-ultimate', 'Ultimate']], [['gp-pc', 'PC Game Pass']]] },
   { icon: 'switch', name: 'Nintendo', groups: [[['nso', 'Switch Online'], ['nso-exp', 'Expansion Pack']]] },
-  { icon: 'ea', name: 'EA Play', groups: [[['ea', 'EA Play']]] },
-  { icon: 'ubisoft', name: 'Ubisoft+', groups: [[['ubisoft', 'Classics']]] },
 ];
 const FULL_NAME = {
   'ps-essential': 'PlayStation Plus Essential', 'ps-extra': 'PlayStation Plus Extra', 'ps-premium': 'PlayStation Plus Premium',
   'gp-essential': 'Xbox Game Pass Essential', 'gp-premium': 'Xbox Game Pass Premium', 'gp-ultimate': 'Xbox Game Pass Ultimate',
   'gp-pc': 'PC Game Pass', nso: 'Nintendo Switch Online', 'nso-exp': 'Switch Online + Expansion Pack',
-  ea: 'EA Play', ubisoft: 'Ubisoft+ Classics',
 };
 // Well-known games go on the wall first. Any that leave a service are replaced by the newest games.
 const FAMOUS = [
@@ -52,7 +49,6 @@ let results = [];
 let shown = 0;
 let sort = 'new';
 let onlyFavorites = false;
-let onlyNew = false;
 let asked = null; // the last AI search: { query, picks: Map(game id -> reason), or problem }
 let asking = '';
 let found = 'search'; // how the last search went: search, elsewhere or nothing
@@ -144,9 +140,7 @@ function starButton(game, className, ...children) {
   return node;
 }
 
-// Microsoft's list is about Game Pass, so it only matters to people who have it, or who have not said.
-const onGamePass = game => !ticked.size || Object.keys(game.subs).some(id => id.startsWith('gp-') && ticked.has(id));
-const isNew = game => (game.added && Date.now() - Date.parse(game.added) < NEW_FOR) || (game.recent && onGamePass(game));
+const isNew = game => game.added && Date.now() - Date.parse(game.added) < NEW_FOR;
 
 /** The cheapest way in for each service, such as "PlayStation Plus Extra, PC Game Pass". */
 const whereToPlay = game => SERVICES.flatMap(s => s.groups)
@@ -216,9 +210,7 @@ function update() {
   const query = $('search').value;
   const searching = Boolean(query.trim());
   const filtered = games.filter(g => SIZES[size][1](g) && (!genres.size || g.genres.some(name => genres.has(name))));
-  const all = filtered.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g)));
-  paintQuick(all, searching);
-  const pool = onlyNew ? all.filter(isNew) : all;
+  const pool = filtered.filter(g => (onlyFavorites ? favorites.has(g.id) : isMine(g)));
   results = searching ? searchGames(pool, query) : pool.toSorted(SORTS[sort][1]);
   const answer = searching && !onlyFavorites && asked?.query === query.trim() ? asked : null;
   if (!answer) asked = null;
@@ -232,12 +224,11 @@ function update() {
   $('sort').title = 'Change the order';
   $('sort').disabled = searching;
   $('surprise').disabled = !results.length;
-  $('clear').hidden = !(ticked.size || genres.size || size !== 'all' || onlyFavorites || onlyNew || searching);
+  $('clear').hidden = !(ticked.size || genres.size || size !== 'all' || onlyFavorites || searching);
   const n = results.length;
   found = elsewhere.length ? 'elsewhere' : n ? 'search' : 'nothing';
   const noun = onlyFavorites ? 'favorite' : 'game';
   $('count').textContent = `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}${ticked.size && !onlyFavorites ? ' you can play' : ''}`;
-  if (onlyNew) $('count').textContent = `${n} recently added`;
   if (elsewhere.length) $('count').textContent = 'Not in your subscriptions';
 
   const gone = onlyFavorites ? [...favorites].filter(([id]) => !games.some(g => g.id === id)) : [];
@@ -296,7 +287,6 @@ function showAnswer({ picks }) {
   $('note').hidden = !(ticked.size && others);
   $('note').textContent = mine.length ? `Then ${others} more on other services.` : `Found ${others} on other services.`;
   $('ask').hidden = true;
-  $('recent').hidden = true;
   $('clear').hidden = false;
   $('sort').disabled = true;
   $('sort').lastElementChild.textContent = 'Best match';
@@ -316,8 +306,8 @@ async function ask() {
   $('count').textContent = 'Looking for games';
   let answer;
   try {
-    const res = await fetch('/api/describe', { method: 'POST', body: JSON.stringify({ text: query }) });
-    if (res.status === 429) answer = { problem: 'The AI search is busy. Try again in a minute. These are the closest word matches.' };
+    const res = await fetch(`/api/describe?q=${encodeURIComponent(query.toLowerCase())}`);
+    if (res.status === 429) answer = { problem: 'The AI search is busy right now. These are the closest word matches.' };
     else if (!res.ok) throw new Error(`HTTP ${res.status}`);
     else answer = { picks: new Map((await res.json()).picks.map(p => [p.id, p.why])) };
   } catch (err) {
@@ -329,14 +319,6 @@ async function ask() {
   track('asked', query.toLowerCase().replace(/[^\p{L}\p{N} .:&'-]/gu, '').slice(0, 40));
   update(); // shows the answer only if the search has not changed since
   toResults(true);
-}
-
-/** A small button under the count. It only shows when something is new. */
-function paintQuick(pool, searching) {
-  const n = searching || onlyFavorites ? 0 : pool.filter(isNew).length;
-  if (!n) onlyNew = false;
-  $('recent').hidden = !n;
-  $('recent').textContent = onlyNew ? 'Show all' : `${n} recently added`;
 }
 
 function emptyText(query, searching) {
@@ -631,11 +613,6 @@ $('favorites').addEventListener('click', () => {
   update();
   toResults();
 });
-$('recent').addEventListener('click', () => {
-  onlyNew = !onlyNew;
-  if (onlyNew) track('action', 'recent');
-  update();
-});
 $('ask').addEventListener('click', ask);
 $('search').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.isComposing) return;
@@ -652,7 +629,6 @@ $('clear').addEventListener('click', () => {
   ticked.clear();
   genres.clear();
   size = 'all';
-  onlyNew = false;
   onlyFavorites = false;
   $('search').value = '';
   save(SUBSCRIPTIONS, []);
