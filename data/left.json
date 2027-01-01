@@ -1,1 +1,50 @@
-{}
+{
+ "arkheron": {
+  "xbox": {
+   "added": "2026-11-27",
+   "on": "2027-01-01"
+  }
+ },
+ "brews-and-bastards": {
+  "xbox": {
+   "added": "2026-01-06",
+   "on": "2027-01-01"
+  }
+ },
+ "final-fantasy": {
+  "xbox": {
+   "added": "2026-01-08",
+   "on": "2027-01-01"
+  }
+ },
+ "house-flipper": {
+  "xbox": {
+   "added": "2022-06-30",
+   "on": "2027-01-01"
+  }
+ },
+ "legend-of-mana": {
+  "xbox": {
+   "added": "2024-09-26",
+   "on": "2027-01-01"
+  }
+ },
+ "nickelodeon-all-star-brawl-2": {
+  "xbox": {
+   "added": "2024-07-03",
+   "on": "2027-01-01"
+  }
+ },
+ "trials-of-mana": {
+  "xbox": {
+   "added": "2024-09-26",
+   "on": "2027-01-01"
+  }
+ },
+ "visions-of-mana": {
+  "xbox": {
+   "added": "2025-09-25",
+   "on": "2027-01-01"
+  }
+ }
+}
